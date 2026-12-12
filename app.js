@@ -344,6 +344,129 @@ const boats = [];
 }
 
 /* =========================================================
+   2 DISTANT ISLANDS (MARATUA & SANGALAKI) + 3D CLOUDS
+   ========================================================= */
+function buildDistantIsland(cx, cz, rx, rz, maxH, yaw, seed) {
+  const rnd = rng(seed);
+  const grp = new THREE.Group();
+  grp.position.set(cx, 0, cz);
+  grp.rotation.y = yaw;
+
+  // Shallow turquoise lagoon halo beneath water surface
+  const lagGeo = new THREE.CircleGeometry(1, 48);
+  lagGeo.rotateX(-Math.PI / 2);
+  lagGeo.scale(rx * 1.65, 1, rz * 1.65);
+  const lagMat = new THREE.ShaderMaterial({
+    uniforms: { ...fogU() },
+    vertexShader: `varying vec2 vUv;
+      #include <fog_pars_vertex>
+      void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.); vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+      }`,
+    fragmentShader: `varying vec2 vUv;
+      #include <fog_pars_fragment>
+      void main(){ float r=length((vUv-.5)*2.); float a=smoothstep(1.,.55,r)*.78;
+        vec3 col=mix(vec3(.24,.88,.82),vec3(.07,.54,.68),smoothstep(.45,.95,r));
+        float foam=exp(-pow((r-.62)/.04,2.))*.65;
+        col=mix(col,vec3(.96,.99,1.),foam);
+        gl_FragColor=vec4(col,clamp(a+foam*.5,0.,1.));
+      #include <fog_fragment>
+      }`,
+    transparent: true, depthWrite: false, fog: true
+  });
+  const lag = new THREE.Mesh(lagGeo, lagMat);
+  lag.position.y = 0.06;
+  lag.renderOrder = 6;
+  grp.add(lag);
+
+  // Sculpted island landmass (sandy beach -> lush green tropical hills)
+  const g = new THREE.PlaneGeometry(rx * 2.4, rz * 2.4, 52, 52);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  const cols = new Float32Array(p.count * 3);
+  const cSand = new C('#efe0bd'), cLush1 = new C('#2b6327'), cLush2 = new C('#478436'), tmpC = new C();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    // Slight crescent bend for natural archipelago look
+    const bz = z + 0.18 * (x * x) / Math.max(rx, 1);
+    const d = Math.hypot(x / rx, bz / rz);
+    const n = fbm(x * 0.06 + seed, z * 0.06 - seed);
+    let h = maxH * Math.pow(Math.max(0, 1 - d * d), 1.35) * (0.75 + 0.5 * n) - 0.65;
+    if (d > 1.05) h = -1.2;
+    p.setY(i, h);
+    if (h < 1.1) tmpC.copy(cSand);
+    else tmpC.copy(cLush1).lerp(cLush2, clamp((h - 1.1) / maxH + (n - 0.5) * 0.5, 0, 1));
+    cols[i * 3] = tmpC.r; cols[i * 3 + 1] = tmpC.g; cols[i * 3 + 2] = tmpC.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  g.computeVertexNormals();
+  const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
+  grp.add(land);
+
+  // Distant tree canopy puffs on top
+  const treeCount = Math.floor(rx * 2.2);
+  const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }), treeCount);
+  const greens = ['#285e24', '#38762d', '#498937', '#235021'];
+  let ti = 0;
+  for (let k = 0; k < treeCount * 6 && ti < treeCount; k++) {
+    const tx = (rnd() * 2 - 1) * rx * 0.85, tz = (rnd() * 2 - 1) * rz * 0.85;
+    const bz = tz + 0.18 * (tx * tx) / Math.max(rx, 1);
+    const d = Math.hypot(tx / rx, bz / rz);
+    if (d > 0.78) continue;
+    const n = fbm(tx * 0.06 + seed, tz * 0.06 - seed);
+    const h = maxH * Math.pow(Math.max(0, 1 - d * d), 1.35) * (0.75 + 0.5 * n) - 0.65;
+    if (h < 1.0) continue;
+    const s = 1.6 + rnd() * 2.4;
+    dummy.position.set(tx, h + s * 0.35, tz);
+    dummy.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    dummy.scale.set(s, s * (0.7 + rnd() * 0.4), s);
+    dummy.updateMatrix();
+    trees.setMatrixAt(ti, dummy.matrix);
+    trees.setColorAt(ti, new C(greens[Math.floor(rnd() * greens.length)]));
+    ti++;
+  }
+  trees.count = ti;
+  grp.add(trees);
+  scene.add(grp);
+  return grp;
+}
+// Pulau Maratua (larger elongated karst island in distance) & Pulau Sangalaki (smaller conservation island)
+buildDistantIsland(34, -195, 36, 17, 11.5, -0.25, 311);
+buildDistantIsland(-108, -122, 22, 14, 7.2, 0.42, 719);
+
+// Volumetric-style 3D drifting tropical clouds
+const CLOUDS = [];
+{
+  const puffGeo = new THREE.IcosahedronGeometry(1, 2);
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff', emissive: '#cde2f2', emissiveIntensity: 0.25,
+    roughness: 1.0, transparent: true, opacity: 0.78, depthWrite: false, fog: true
+  });
+  const cloudPositions = [
+    [-160, 76, -130, 1.3], [-45, 86, -165, 1.5], [85, 80, -190, 1.6], [190, 74, -120, 1.4],
+    [-210, 72, 25, 1.4], [-95, 92, 165, 1.5], [70, 84, 155, 1.4], [195, 78, 70, 1.3],
+    [15, 95, -80, 1.2], [-135, 82, -45, 1.2], [140, 88, -35, 1.3], [-30, 96, 95, 1.2],
+    [220, 82, -210, 1.7], [-220, 84, -195, 1.6]
+  ];
+  cloudPositions.forEach(([x, y, z, sc], idx) => {
+    const cg = new THREE.Group();
+    const puffs = 5 + (idx % 4);
+    for (let k = 0; k < puffs; k++) {
+      const m = new THREE.Mesh(puffGeo, cloudMat);
+      const ang = (k / puffs) * Math.PI * 2;
+      const rad = k === 0 ? 0 : (5.5 + (k % 3) * 3.8);
+      m.position.set(Math.cos(ang) * rad * 1.4, (k === 0 ? 2.2 : (k % 2 ? 0.6 : -0.6)), Math.sin(ang) * rad * 0.8);
+      const ps = (k === 0 ? 10.5 : (6.5 + (k % 3) * 2.2)) * sc;
+      m.scale.set(ps * 1.35, ps * 0.52, ps * 0.95);
+      cg.add(m);
+    }
+    cg.position.set(x, y, z);
+    scene.add(cg);
+    CLOUDS.push({ g: cg, baseX: x, speed: 0.8 + (idx % 4) * 0.35, seed: idx * 1.7 });
+  });
+}
+
+/* =========================================================
    CORAL REEF
    ========================================================= */
 const coralMat = causticize(new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true }));
@@ -1129,6 +1252,407 @@ const rays = [];
 }
 
 /* =========================================================
+   SLIDE 10: 4 REALISTIC 3D MACRO FISH JAWS & TEETH MODELS
+   ========================================================= */
+const JAWS = {};
+{
+  const toothMat = new THREE.MeshStandardMaterial({ color: '#fffdf5', emissive: '#3e382b', emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.08 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: '#f4fbf7', emissive: '#2c3d38', emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.06 });
+  const gumMat = new THREE.MeshStandardMaterial({ color: '#a8444e', roughness: 0.6 });
+  const mouthDark = new THREE.MeshStandardMaterial({ color: '#14090d', roughness: 0.9 });
+
+  function makeJawActor(id, type, skinHex, lipHex) {
+    const root = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.42, metalness: 0.12 });
+    const lipMat = new THREE.MeshStandardMaterial({ color: lipHex, roughness: 0.38, metalness: 0.08 });
+
+    // Sculpted anterior head / snout shell
+    const headGeo = new THREE.SphereGeometry(0.60, 24, 18);
+    headGeo.scale(0.88, 0.85, 1.12);
+    const head = new THREE.Mesh(headGeo, skinMat);
+    head.position.z = -0.36;
+    root.add(head);
+
+    // Dark oral cavity recessed well behind the dental arches
+    const cav = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), mouthDark);
+    cav.scale.set(0.92, 0.72, 0.82);
+    cav.position.set(0, -0.02, -0.04);
+    root.add(cav);
+
+    // Hinged upper & lower jaw groups
+    const upper = new THREE.Group();
+    const lower = new THREE.Group();
+    upper.position.set(0, 0.08, -0.02);
+    lower.position.set(0, -0.09, -0.02);
+    root.add(upper, lower);
+
+    // Slimmer anatomical lips so teeth are prominently displayed
+    const archGeo = new THREE.TorusGeometry(0.32, 0.056, 12, 24, Math.PI);
+    const upLip = new THREE.Mesh(archGeo, lipMat);
+    upLip.rotation.x = Math.PI * 0.46;
+    upLip.position.set(0, 0.07, 0.20);
+    upper.add(upLip);
+
+    const loLip = new THREE.Mesh(archGeo, lipMat);
+    loLip.rotation.x = -Math.PI * 0.46;
+    loLip.rotation.z = Math.PI;
+    loLip.position.set(0, -0.07, 0.20);
+    lower.add(loLip);
+
+    // Gum ridges
+    const gumGeo = new THREE.TorusGeometry(0.28, 0.036, 10, 20, Math.PI);
+    const upGum = new THREE.Mesh(gumGeo, gumMat);
+    upGum.rotation.x = Math.PI * 0.48; upGum.position.set(0, 0.03, 0.22); upper.add(upGum);
+    const loGum = new THREE.Mesh(gumGeo, gumMat);
+    loGum.rotation.x = -Math.PI * 0.48; loGum.rotation.z = Math.PI; loGum.position.set(0, -0.03, 0.22); lower.add(loGum);
+
+    let tube = null;
+    if (type === 'herb') {
+      // Parrotfish fused calcareous beak plates protruding clearly forward!
+      for (let side = 0; side < 2; side++) {
+        const plate = new THREE.Group();
+        for (let k = -4; k <= 4; k++) {
+          const ang = k * 0.24;
+          const seg = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.175, 0.068), beakMat);
+          seg.position.set(Math.sin(ang) * 0.28, side === 0 ? -0.025 : 0.025, 0.22 + Math.cos(ang) * 0.28);
+          seg.rotation.y = ang;
+          seg.rotation.x = side === 0 ? 0.16 : -0.16;
+          plate.add(seg);
+        }
+        (side === 0 ? upper : lower).add(plate);
+      }
+    } else if (type === 'carn') {
+      // Predator wide jaw with glistening sharp curved conical fangs protruding clearly along front arch!
+      const fangGeo = new THREE.ConeGeometry(0.034, 0.22, 8);
+      for (let side = 0; side < 2; side++) {
+        const grp = side === 0 ? upper : lower;
+        for (let k = -5; k <= 5; k++) {
+          const ang = k * 0.23;
+          const isCanine = Math.abs(k) <= 2;
+          const t = new THREE.Mesh(fangGeo, toothMat);
+          const sc = isCanine ? 1.18 : (0.78 + (1 - Math.abs(k) / 6) * 0.22);
+          t.scale.set(sc, sc * (isCanine ? 1.25 : 0.9), sc);
+          t.position.set(Math.sin(ang) * 0.28, side === 0 ? -0.045 : 0.045, 0.22 + Math.cos(ang) * 0.28);
+          t.rotation.x = side === 0 ? Math.PI - 0.18 : 0.18;
+          t.rotation.z = -Math.sin(ang) * 0.14;
+          grp.add(t);
+        }
+      }
+    } else if (type === 'plank') {
+      // Protractile telescoping tubular mouth + tiny suspended glowing plankton dots
+      tube = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.36, 20, 1, true), lipMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.z = 0.28;
+      tube.add(ring);
+      const lipRim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 10, 24), new THREE.MeshStandardMaterial({ color: '#b8fcf0', roughness: 0.3 }));
+      lipRim.position.z = 0.45;
+      tube.add(lipRim);
+      const pMat = new THREE.MeshBasicMaterial({ color: '#b5f8ff' });
+      const pGeo = new THREE.SphereGeometry(0.022, 6, 6);
+      for (let k = 0; k < 10; k++) {
+        const pm = new THREE.Mesh(pGeo, pMat);
+        pm.position.set(rr(-0.24, 0.24), rr(-0.18, 0.18), rr(0.55, 1.05));
+        tube.add(pm);
+      }
+      root.add(tube);
+    } else if (type === 'detr') {
+      // Comb/brush teeth (Ctenochaetus): dense bright comb of 22 fine bristle teeth clearly protruding!
+      const brGeo = new THREE.CylinderGeometry(0.011, 0.014, 0.17, 6);
+      for (let side = 0; side < 2; side++) {
+        const grp = side === 0 ? upper : lower;
+        for (let k = -10; k <= 10; k++) {
+          const ang = k * 0.125;
+          const b = new THREE.Mesh(brGeo, toothMat);
+          b.position.set(Math.sin(ang) * 0.28, side === 0 ? -0.035 : 0.035, 0.22 + Math.cos(ang) * 0.28);
+          b.rotation.x = side === 0 ? 0.16 : -0.16;
+          b.rotation.z = -Math.sin(ang) * 0.12;
+          grp.add(b);
+        }
+      }
+    }
+
+    // Subtle side eyes so viewer instantly recognizes it's a fish head close-up!
+    const eyeW = new THREE.MeshStandardMaterial({ color: '#f5d47a', roughness: 0.25 });
+    const eyeP = new THREE.MeshStandardMaterial({ color: '#05070a', roughness: 0.1, metalness: 0.4 });
+    for (const sg of [1, -1]) {
+      const ey = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), eyeW);
+      ey.scale.set(0.55, 1, 1); ey.position.set(sg * 0.48, 0.22, -0.18); root.add(ey);
+      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), eyeP);
+      pu.scale.set(0.6, 1, 1); pu.position.set(sg * 0.515, 0.22, -0.16); root.add(pu);
+    }
+
+    root.visible = false;
+    root.position.set(0, -90, 0);
+    scene.add(root);
+    JAWS[id] = { id, type, root, upper, lower, tube, pos: new V3(0, -90, 0), q: new THREE.Quaternion(), s: 1, tgt: null, alpha: 0, seed: R() * 10 };
+  }
+
+  makeJawActor('jaw_herb', 'herb', '#1ba89b', '#62e5d4');
+  makeJawActor('jaw_carn', 'carn', '#944a2a', '#c97b4c');
+  makeJawActor('jaw_plank', 'plank', '#35c9bb', '#88f5e5');
+  makeJawActor('jaw_detr', 'detr', '#4d3b2c', '#735945');
+}
+
+function updJaws(dt, t) {
+  const k = 1 - Math.exp(-dt * 4.0);
+  for (const id in JAWS) {
+    const j = JAWS[id];
+    const want = j.tgt ? 1 : 0;
+    j.alpha = lerp(j.alpha, want, 1 - Math.exp(-dt * (want ? 3.2 : 6.0)));
+    if (j.alpha < 0.02) { j.root.visible = false; continue; }
+    j.root.visible = true;
+    if (j.tgt) {
+      j.pos.lerp(new V3(j.tgt.pos.x, j.tgt.pos.y + Math.sin(t * 1.1 + j.seed) * 0.05, j.tgt.pos.z), k);
+      j.q.slerp(j.tgt.q, k);
+      j.s = lerp(j.s, j.tgt.s, k);
+    }
+    j.root.position.copy(j.pos);
+    // Gentle 3/4 showcase turn so teeth depth is unmistakable in 3D
+    const yawOsc = Math.sin(t * 0.75 + j.seed) * 0.34;
+    const qAnim = new THREE.Quaternion().setFromAxisAngle(UPV, yawOsc);
+    j.root.quaternion.copy(j.q).multiply(qAnim);
+    j.root.scale.setScalar(j.s * j.alpha);
+
+    // Living jaw chewing / biting / suction motion
+    const bite = Math.sin(t * 2.1 + j.seed) * 0.5 + 0.5;
+    if (j.type === 'carn') {
+      j.upper.rotation.x = -0.18 - bite * 0.24;
+      j.lower.rotation.x = 0.22 + bite * 0.32;
+    } else if (j.type === 'herb') {
+      j.upper.rotation.x = -0.05 - bite * 0.14;
+      j.lower.rotation.x = 0.08 + bite * 0.18;
+    } else if (j.type === 'plank' && j.tube) {
+      j.tube.position.z = bite * 0.24;
+      j.upper.rotation.x = -0.04; j.lower.rotation.x = 0.06;
+    } else {
+      j.upper.rotation.x = -0.08 - bite * 0.12;
+      j.lower.rotation.x = 0.10 + bite * 0.16;
+    }
+    j.root.updateMatrixWorld(true);
+  }
+}
+
+/* =========================================================
+   SLIDE 18: BREACHING SPOTTED WHALES (PAUS TOTOL) + WATER SPLASH
+   ========================================================= */
+const WHALES = [];
+const SPLASH_RINGS = [];
+const NW_SPRAY = 420;
+const spPos = new Float32Array(NW_SPRAY * 3), spVel = new Float32Array(NW_SPRAY * 3), spLife = new Float32Array(NW_SPRAY), spSize = new Float32Array(NW_SPRAY);
+const spGeo = new THREE.BufferGeometry();
+spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3).setUsage(THREE.DynamicDrawUsage));
+spGeo.setAttribute('aLife', new THREE.BufferAttribute(spLife, 1).setUsage(THREE.DynamicDrawUsage));
+spGeo.setAttribute('aSize', new THREE.BufferAttribute(spSize, 1));
+const sprayPts = new THREE.Points(spGeo, new THREE.ShaderMaterial({
+  uniforms: { uScale: ptScale },
+  vertexShader: `attribute float aLife; attribute float aSize; uniform float uScale; varying float vA;
+    void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=aSize*uScale/max(-mv.z,.1); gl_Position=projectionMatrix*mv; vA=aLife; }`,
+  fragmentShader: `varying float vA;
+    void main(){ float r=length(gl_PointCoord-.5); if(r>.5||vA<=0.) discard;
+      float a=smoothstep(.5,.08,r)*min(vA*2.2,1.)*.9;
+      gl_FragColor=vec4(vec3(.96,.99,1.),a); }`,
+  transparent: true, depthWrite: false
+}));
+sprayPts.frustumCulled = false; sprayPts.renderOrder = 8;
+scene.add(sprayPts);
+let spCursor = 0;
+
+function spawnWaterSplash(x, z, intensity = 1) {
+  // Burst of aerated white water spray droplets arcing under gravity
+  const count = Math.floor(75 * intensity);
+  for (let k = 0; k < count; k++) {
+    const i = spCursor = (spCursor + 1) % NW_SPRAY;
+    const ang = R() * Math.PI * 2, rad = rr(0.4, 3.2) * intensity;
+    spPos[i * 3] = x + Math.cos(ang) * rad;
+    spPos[i * 3 + 1] = rr(0.2, 1.4);
+    spPos[i * 3 + 2] = z + Math.sin(ang) * rad;
+    const spd = rr(2.5, 8.5) * intensity;
+    spVel[i * 3] = Math.cos(ang) * spd * rr(0.5, 1.2);
+    spVel[i * 3 + 1] = rr(6.5, 14.5) * intensity;
+    spVel[i * 3 + 2] = Math.sin(ang) * spd * rr(0.5, 1.2);
+    spLife[i] = rr(0.75, 1.35);
+    spSize[i] = rr(0.45, 1.45) * intensity;
+  }
+  spGeo.attributes.aSize.needsUpdate = true;
+
+  // Expanding concentric white foam ring on water surface
+  const rg = new THREE.RingGeometry(0.72, 1.0, 40);
+  rg.rotateX(-Math.PI / 2);
+  const rm = new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(rg, rm);
+  ring.position.set(x, 0.14, z);
+  ring.renderOrder = 7;
+  scene.add(ring);
+  SPLASH_RINGS.push({ mesh: ring, mat: rm, age: 0, maxAge: 2.6, maxScale: 16 * intensity });
+}
+
+{
+  // Sculpted Spotted Whale / Whale Shark (Paus Totol) geometry
+  function createWhaleGeo() {
+    const nu = 44, nv = 24, zH = 0.52, zP = -0.52;
+    const profY = u => Math.pow(Math.max(u, 0.001), 0.42) * Math.pow(Math.max(1 - u, 0.001), 0.92) * 0.44 + 0.02;
+    const profX = u => Math.pow(Math.max(u, 0.001), 0.34) * Math.pow(Math.max(1 - u, 0.001), 1.02) * 0.56 + 0.02;
+    const pos = [], idx = [];
+    for (let i = 0; i <= nu; i++) {
+      const u = i / nu, z = lerp(zH, zP, u), py = profY(u), px = profX(u);
+      for (let j = 0; j <= nv; j++) {
+        const v = j / nv * Math.PI * 2, sv = Math.sin(v), cv = Math.cos(v);
+        pos.push(px * cv, sv > 0 ? py * sv : py * sv * 0.72, z);
+      }
+    }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const a = i * (nv + 1) + j, b = a + nv + 1; idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    let body = new THREE.BufferGeometry();
+    body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); body.setIndex(idx); body.computeVertexNormals();
+    body = body.toNonIndexed();
+
+    const flat = arr => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
+    // Broad swept pectoral flippers
+    const pec = [];
+    for (const sg of [1, -1]) {
+      pec.push(
+        sg * 0.14, -0.04, 0.18,  sg * 0.52, -0.14, -0.08,  sg * 0.12, -0.05, -0.08,
+        sg * 0.14, -0.04, 0.18,  sg * 0.46, -0.11, 0.05,   sg * 0.52, -0.14, -0.08
+      );
+    }
+    // Prominent dorsal fin
+    const dors = [0, 0.13, 0.04,  0, 0.32, -0.16,  0, 0.09, -0.18];
+    // Tall lunate tail fluke (vertical caudal fin)
+    const tail = [
+      0, 0.03, -0.49,  0, 0.34, -0.74,  0, 0.0, -0.58,
+      0, -0.03, -0.49, 0, -0.24, -0.68, 0, 0.0, -0.58
+    ];
+    const g = mergeGeometries([body, flat(pec), flat(dors), flat(tail)]);
+    g.computeBoundingSphere();
+    return g;
+  }
+
+  const whaleGeo = createWhaleGeo();
+  const whaleMat = new THREE.ShaderMaterial({
+    uniforms: { ...fogU(), uSun: U.sun, uSunCol: U.sunCol, uAmb: U.amb, uFlex: { value: 0 } },
+    vertexShader: `uniform float uFlex; varying vec3 vPos; varying vec3 vN; varying vec3 vWP;
+      #include <fog_pars_vertex>
+      void main(){
+        vec3 p=position;
+        float tw=smoothstep(.2,-.7,p.z);
+        p.y+=sin(p.z*4.5-uFlex)*0.085*tw;
+        vPos=position;
+        vec4 wp=modelMatrix*vec4(p,1.); vWP=wp.xyz;
+        vN=normalize(mat3(modelMatrix)*normal);
+        vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform vec3 uSun,uSunCol,uAmb; varying vec3 vPos; varying vec3 vN; varying vec3 vWP;
+      ${GL_NOISE}
+      float cellD(vec2 p){ vec2 i=floor(p),f=fract(p); float d=9.;
+        for(int y=-1;y<=1;y++){ for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(hh(i+g),hh(i+g+17.)); d=min(d,length(g+.18+o*.64-f)); } }
+        return d; }
+      #include <fog_pars_fragment>
+      void main(){
+        vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
+        vec3 V=normalize(cameraPosition-vWP);
+        // Deep oceanic slate-blue dorsal back + crisp ivory spots (Paus Totol!) + creamy white belly
+        vec3 backCol=vec3(.09,.18,.28);
+        vec3 bellyCol=vec3(.88,.93,.96);
+        float dorsalMask=smoothstep(-.05,.04,vPos.y);
+        vec3 col=mix(bellyCol,backCol,dorsalMask);
+        // White polka-dot spots & subtle pale checker lines across dorsal surface
+        vec2 uvSpot=vec2(vPos.z*18.,vPos.x*16.+vPos.y*6.);
+        float spots=1.-smoothstep(.16,.24,cellD(uvSpot));
+        float bars=smoothstep(.82,.96,sin(vPos.z*42.))*.35;
+        col=mix(col,vec3(.93,.97,1.),clamp(spots*.92+bars,0.,1.)*dorsalMask);
+        float dif=max(dot(N,uSun),0.);
+        vec3 lit=col*(uAmb*1.1+uSunCol*dif*.95);
+        // Wet glistening specular highlight on breaching body
+        vec3 Hh=normalize(uSun+V);
+        lit+=pow(max(dot(N,Hh),0.),64.)*.72*uSunCol;
+        lit+=pow(1.-max(dot(N,V),0.),3.)*.22*vec3(.65,.9,1.);
+        gl_FragColor=vec4(lit,1.);
+        #include <fog_fragment>
+      }`,
+    side: THREE.DoubleSide, fog: true
+  });
+
+  // 3 Spotted Whales positioned in the sunlit ocean foreground of Slide 18 (between camera [112,56,-62] and island [0,0,0])
+  [
+    { x: 42, z: -26, yaw: -2.25, scale: 14.5, phase: 0.0, period: 7.4, peak: 12.5 },
+    { x: 64, z: -6,  yaw: -2.65, scale: 12.0, phase: 2.5, period: 8.2, peak: 10.5 },
+    { x: 24, z: -48, yaw: -1.85, scale: 13.0, phase: 5.0, period: 7.8, peak: 11.5 }
+  ].forEach(cfg => {
+    const m = new THREE.Mesh(whaleGeo, whaleMat.clone());
+    m.visible = false;
+    scene.add(m);
+    WHALES.push({ ...cfg, mesh: m, prevY: -10 });
+  });
+}
+
+function updWhalesAndSplash(dt, t) {
+  const showWhales = cur === N - 1 && started;
+  for (const w of WHALES) {
+    if (!showWhales) { w.mesh.visible = false; w.prevY = -10; continue; }
+    const cyc = ((t + w.phase) % w.period) / w.period;
+    // Active jump during cyc 0.0..0.52, resting underwater 0.52..1.0
+    if (cyc < 0.52) {
+      const p = cyc / 0.52; // 0 -> 1 parabolic breach
+      const arc = Math.sin(p * Math.PI);
+      const y = -4.2 + (w.peak + 4.2) * arc;
+      const travel = (p - 0.5) * 20;
+      const fx = Math.sin(w.yaw), fz = Math.cos(w.yaw);
+      const wx = w.x + fx * travel, wz = w.z + fz * travel;
+
+      w.mesh.visible = true;
+      w.mesh.position.set(wx, y, wz);
+      w.mesh.scale.setScalar(w.scale);
+      w.mesh.material.uniforms.uFlex.value = t * 5.2 + w.phase;
+
+      // Pitch steeply nose-up on exit, level at apex, dive nose-down on entry + graceful barrel roll!
+      const pitch = -Math.atan2((w.peak + 4.2) * Math.PI * Math.cos(p * Math.PI) * 0.055, 1.0);
+      const roll = Math.sin(p * Math.PI) * 0.55;
+      w.mesh.rotation.order = 'YXZ';
+      w.mesh.rotation.set(pitch, w.yaw, roll);
+
+      // Trigger realistic water splash + foam ring on breach exit and splashdown entry!
+      if (w.prevY < 0 && y >= 0) spawnWaterSplash(wx, wz, 0.95);
+      if (w.prevY >= 0 && y < 0) spawnWaterSplash(wx, wz, 1.25);
+      w.prevY = y;
+    } else {
+      w.mesh.visible = false;
+      w.prevY = -10;
+    }
+  }
+
+  // Update spray droplets under gravity
+  for (let i = 0; i < NW_SPRAY; i++) {
+    if (spLife[i] <= 0) continue;
+    spLife[i] -= dt;
+    spVel[i * 3 + 1] -= 15.5 * dt;
+    spPos[i * 3] += spVel[i * 3] * dt;
+    spPos[i * 3 + 1] += spVel[i * 3 + 1] * dt;
+    spPos[i * 3 + 2] += spVel[i * 3 + 2] * dt;
+    if (spPos[i * 3 + 1] < 0) spLife[i] = 0;
+  }
+  spGeo.attributes.position.needsUpdate = true;
+  spGeo.attributes.aLife.needsUpdate = true;
+
+  // Update expanding foam rings
+  for (let i = SPLASH_RINGS.length - 1; i >= 0; i--) {
+    const r = SPLASH_RINGS[i];
+    r.age += dt;
+    const p = r.age / r.maxAge;
+    if (p >= 1) {
+      scene.remove(r.mesh); r.mesh.geometry.dispose(); r.mat.dispose();
+      SPLASH_RINGS.splice(i, 1);
+    } else {
+      const sc = lerp(2.2, r.maxScale, Math.pow(p, 0.65));
+      r.mesh.scale.setScalar(sc);
+      r.mat.opacity = (1 - p) * (1 - p) * 0.85;
+    }
+  }
+}
+
+/* =========================================================
    18 SLIDES: CAMERA, 3D ACTORS, 3D PHOTO/VIDEO BOARDS & TAGS
    ========================================================= */
 function shot(pos, look, fov = 50) { return { pos: new V3(...pos), look: new V3(...look), fov }; }
@@ -1171,12 +1695,13 @@ const SL = [
   },
   // 04 · Lokasi & Waktu Praktikum
   {
-    shot: frame([44, 24, 52], [0, 1.5, -6], 18, 2, 48),
+    shot: frame([48, 32, 68], [0, 2, -26], 20, 4, 50),
     tags: [
-      { world: [0, 6.8, 0], dx: 65, dy: -75, html: '<b>Pulau Derawan</b><small>snorkeling &amp; tangkapan nelayan</small>' },
-      { world: [2, 2.2, -38], dx: 55, dy: 45, html: '<b>Dermaga</b><small>titik berangkat</small>' }
+      { world: [0, 6.8, 0], dx: 55, dy: -65, html: '<b>Pulau Derawan</b><small>snorkeling &amp; tangkapan nelayan</small>' },
+      { world: [34, 13, -195], dx: -55, dy: -55, html: '<b>Pulau Maratua</b><small>snorkeling terumbu karang</small>' },
+      { world: [-108, 9, -122], dx: 45, dy: -55, html: '<b>Pulau Sangalaki</b><small>pengamatan penyu</small>' }
     ],
-    notes: 'Praktikum kami jalan tanggal 7 November 2026 di Kepulauan Derawan, Berau. Pengamatan ikan kami lakukan di Pulau Derawan dan Maratua. Sementara waktu mampir ke Sangalaki, fokusnya melihat penyu, jadi tidak masuk ke data ikan.'
+    notes: 'Praktikum kami jalan tanggal 7 November 2026 di Kepulauan Derawan, Berau. Di kejauhan juga terlihat Pulau Maratua dan Pulau Sangalaki. Pengamatan ikan kami lakukan di Derawan dan Maratua, sedangkan Sangalaki fokus untuk penyu.'
   },
   // 05 · Metode Praktikum (Menyelam + 4 Video Asli di Layar 3D!)
   {
@@ -1191,18 +1716,18 @@ const SL = [
     ],
     notes: 'Kami pakai metode observasi deskriptif lewat foto dan video. Di kanan layar ada rekaman asli kami di lapangan—klik layar kecil di pojok kanan untuk ganti klip, atau klik layar utama untuk perbesar.'
   },
-  // 06 · Karakteristik Morfologi Ikan
+  // 06 · Karakteristik Morfologi Ikan (natural staggered swim, clear above reef)
   {
-    shot: shot(P(54, -0.48, -8.2), P(41, -0.56, -8.4)),
+    shot: shot(P(63, -0.44, -6.2), P(46, -0.52, -6.8)),
     heroes: [
-      { sp: 'parupeneus', d: 8.8, x: 3.1, y: 1.55, face: -1, s: 2.15 },
-      { sp: 'chaetodon', d: 8.8, x: 3.3, y: -0.15, face: -1, s: 1.95 },
-      { sp: 'cephalopholis', d: 8.8, x: 3.1, y: -1.85, face: -1, s: 2.15 }
+      { sp: 'parupeneus', d: 8.2, x: 2.65, y: 1.48, face: -1, s: 1.95 },
+      { sp: 'chaetodon', d: 7.4, x: 3.65, y: -0.08, face: 1, s: 1.75 },
+      { sp: 'cephalopholis', d: 8.7, x: 2.35, y: -1.45, face: -1, s: 2.0 }
     ],
     tags: [
-      { sp: 'parupeneus', at: [0, 0.25, 0.1], dx: -30, dy: -55, html: '<b>Ramping, mulut di bawah</b><i>Parupeneus sp.</i>' },
-      { sp: 'chaetodon', at: [0, 0.48, 0.0], dx: -30, dy: -45, html: '<b>Pipih &amp; tinggi</b><i>Chaetodon lunulatus</i>' },
-      { sp: 'cephalopholis', at: [0, 0.28, 0.1], dx: -30, dy: -50, html: '<b>Mulut lebar</b><i>Cephalopholis sp.</i>' }
+      { sp: 'parupeneus', at: [0, 0.25, 0.1], dx: -26, dy: -52, html: '<b>Ramping, mulut di bawah</b><i>Parupeneus sp.</i>' },
+      { sp: 'chaetodon', at: [0, 0.48, 0.0], dx: -26, dy: -46, html: '<b>Pipih &amp; tinggi</b><i>Chaetodon lunulatus</i>' },
+      { sp: 'cephalopholis', at: [0, 0.28, 0.1], dx: -26, dy: -48, html: '<b>Mulut lebar</b><i>Cephalopholis sp.</i>' }
     ],
     notes: 'Untuk mengenali ikan, ada empat hal utama yang kami perhatikan: bentuk tubuh dan kepala, posisi serta bentuk mulut, bentuk sirip dan ekor, lalu sisik dan pola warna tubuhnya.'
   },
@@ -1219,11 +1744,22 @@ const SL = [
     })),
     notes: 'Ini dia 10 jenis ikan yang berhasil kami dokumentasikan dan identifikasi. Foto mana saja bisa langsung diklik kalau mau dilihat lebih besar.'
   },
-  // 08 · Keanekaragaman Famili Ikan (9 Famili + 10 Ikan 3D Detail)
+  // 08 · Keanekaragaman Famili Ikan (9 Famili — formasi renang natural di atas terumbu!)
   {
-    shot: shot(P(63, -0.28, -6.4), P(46, -0.36, -7.0)),
-    heroes: ORDER.map((k, i) => ({ sp: k, d: 8.6, x: -4.5 + (i % 5) * 2.25, y: i < 5 ? 0.95 : -1.35, face: 1, s: k === 'chaetodon' ? 1.15 : 1.38 })),
-    tags: ORDER.map(k => ({ sp: k, at: [0, -0.50, 0], dx: 0, dy: 6, align: 'c', nodot: true, html: `<b>${SPECIES[k].fam}</b><small>${SPECIES[k].name}</small>` })),
+    shot: shot(P(64, -0.28, -5.8), P(46, -0.36, -6.5)),
+    heroes: [
+      { sp: 'scarus',        d: 8.1, x: -4.2, y:  1.15, face:  1, s: 1.38 },
+      { sp: 'cephalopholis', d: 9.0, x: -2.1, y:  0.42, face: -1, s: 1.42 },
+      { sp: 'lethrinus',     d: 7.8, x:  0.1, y:  1.25, face:  1, s: 1.32 },
+      { sp: 'siganus',       d: 8.6, x:  2.2, y:  0.65, face: -1, s: 1.38 },
+      { sp: 'plectorhinchus',d: 9.2, x:  4.3, y:  1.05, face: -1, s: 1.44 },
+      { sp: 'parupeneus',    d: 8.3, x: -3.9, y: -1.05, face:  1, s: 1.34 },
+      { sp: 'chromis',       d: 7.5, x: -1.6, y: -1.42, face:  1, s: 1.24 },
+      { sp: 'pomacentrus',   d: 8.5, x:  0.7, y: -0.95, face: -1, s: 1.30 },
+      { sp: 'ctenochaetus',  d: 8.0, x:  2.6, y: -1.35, face:  1, s: 1.34 },
+      { sp: 'chaetodon',     d: 7.7, x:  4.2, y: -0.92, face: -1, s: 1.15 }
+    ],
+    tags: ORDER.map(k => ({ sp: k, at: [0, -0.48, 0], dx: 0, dy: 6, align: 'c', nodot: true, html: `<b>${SPECIES[k].fam}</b><small>${SPECIES[k].name}</small>` })),
     notes: 'Dari 10 jenis tadi, semuanya tersebar ke 9 famili. Enam jenis kami dapat dari foto tangkapan nelayan, dan empat jenis lainnya dari hasil snorkeling. Cuma famili Pomacentridae yang punya dua jenis.'
   },
   // 09 · Pengamatan Morfologi Baronang Totol
@@ -1238,37 +1774,43 @@ const SL = [
     ],
     notes: 'Sebagai contoh pengamatan morfologi, kita bedah baronang totol (Siganus guttatus). Tubuhnya pipih tegak dan oval, kepala kecil, mulut kecil di ujung, ekor bercagak, dan punya ciri khas bintik oranye keemasan di tubuh abu-abu keperakannya.'
   },
-  // 10 · Hubungan Morfologi dengan Kebiasaan Makan
+  // 10 · Hubungan Morfologi dengan Kebiasaan Makan (ZOOM 3D RAHANG & GIGI!)
   {
-    shot: shot(P(54, -0.54, -8.4), P(41, -0.62, -8.6)),
-    heroes: [
-      { sp: 'scarus', d: 8.6, x: 3.55, y: 1.85, face: -1, s: 1.55 },
-      { sp: 'cephalopholis', d: 8.6, x: 3.55, y: 0.55, face: -1, s: 1.55 },
-      { sp: 'chromis', d: 8.6, x: 3.55, y: -0.70, face: -1, s: 1.35 },
-      { sp: 'ctenochaetus', d: 8.6, x: 3.55, y: -1.95, face: -1, s: 1.45 }
+    shot: shot(P(64, -0.52, -6.8), P(46, -0.60, -7.2)),
+    jaws: [
+      { id: 'jaw_herb',  d: 6.4, x: 1.35, y:  0.98, yaw: -0.25, s: 0.95 },
+      { id: 'jaw_carn',  d: 6.4, x: 3.45, y:  0.98, yaw: -0.38, s: 0.95 },
+      { id: 'jaw_plank', d: 6.4, x: 1.35, y: -1.05, yaw: -0.25, s: 0.95 },
+      { id: 'jaw_detr',  d: 6.4, x: 3.45, y: -1.05, yaw: -0.38, s: 0.95 }
     ],
     tags: [
-      { sp: 'scarus', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#a5e684;margin:0">Herbivora</span>' },
-      { sp: 'cephalopholis', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#ff8c6b;margin:0">Karnivora</span>' },
-      { sp: 'chromis', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#7ee3f7;margin:0">Planktivora</span>' },
-      { sp: 'ctenochaetus', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#f7c266;margin:0">Detritivora</span>' }
+      { jaw: 'jaw_herb',  at: [0, -0.64, 0.1], dx: 0, dy: 8, align: 'c', nodot: true, html: '<b>Paruh Pengikis</b><span class="chip" style="background:#a5e684;display:block;margin-top:4px">Herbivora · Scarus</span>' },
+      { jaw: 'jaw_carn',  at: [0, -0.64, 0.1], dx: 0, dy: 8, align: 'c', nodot: true, html: '<b>Gigi Taring Tajam</b><span class="chip" style="background:#ff8c6b;display:block;margin-top:4px">Karnivora · Cephalopholis</span>' },
+      { jaw: 'jaw_plank', at: [0, -0.64, 0.1], dx: 0, dy: 8, align: 'c', nodot: true, html: '<b>Mulut Protractile</b><span class="chip" style="background:#7ee3f7;display:block;margin-top:4px">Planktivora · Chromis</span>' },
+      { jaw: 'jaw_detr',  at: [0, -0.64, 0.1], dx: 0, dy: 8, align: 'c', nodot: true, html: '<b>Gigi Sikat Halus</b><span class="chip" style="background:#f7c266;display:block;margin-top:4px">Detritivora · Ctenochaetus</span>' }
     ],
-    notes: 'Bentuk mulut dan gigi itu sebenarnya petunjuk besar soal cara makan ikan. Dari situ kita bisa bedakan kelompok herbivora pemakan alga, karnivora pemangsa, planktivora pemakan plankton, dan detritivora pemakan sisa organik.'
+    notes: 'Kalau kita zoom ke mulut dan giginya, kelihatan banget bedanya: herbivora punya paruh pengikis alga, karnivora punya deretan taring tajam, planktivora punya mulut tabung yang bisa disembulkan, dan detritivora punya gigi halus seperti sikat.'
   },
-  // 11 · Analisis Dugaan Kebiasaan Makan
+  // 11 · Analisis Dugaan Kebiasaan Makan (formasi natural organik di air terbuka)
   {
-    shot: shot(P(54, -0.62, -8.6), P(41, -0.70, -8.8)),
-    heroes: FEED.map(([k], i) => ({ sp: k, d: 10.0, x: -5.0 + i * 2.5, y: -0.45 + (i % 2 ? 0.35 : 0), face: 1, s: 1.85 })),
+    shot: shot(P(64, -0.62, -6.8), P(46, -0.70, -7.4)),
+    heroes: [
+      { sp: 'scarus',        d: 8.6, x: -4.1, y:  0.55, face:  1, s: 1.55 },
+      { sp: 'cephalopholis', d: 9.4, x: -1.8, y: -0.75, face: -1, s: 1.62 },
+      { sp: 'siganus',       d: 8.2, x:  0.2, y:  0.45, face:  1, s: 1.55 },
+      { sp: 'chromis',       d: 7.9, x:  2.2, y: -0.65, face:  1, s: 1.48 },
+      { sp: 'ctenochaetus',  d: 9.0, x:  4.1, y:  0.35, face: -1, s: 1.58 }
+    ],
     tags: FEED.map(([k, morf, grp, col]) => ({ sp: k, at: [0, -0.48, 0], dx: 0, dy: 6, align: 'c', nodot: true, html: `<i>${SPECIES[k].sci}</i><small>${morf}</small><span class="chip" style="background:${col}">${grp}</span>` })),
     notes: 'Dari lima jenis yang kami analisis: Scarus dan Siganus diduga herbivora, Cephalopholis karnivora, Chromis planktivora, lalu Ctenochaetus herbivora atau detritivora. Catatan penting: ini masih dugaan dari bentuk mulut dan literatur, bukan hasil bedah isi lambung.'
   },
-  // 12 · Struktur Ukuran Ikan (Konsep 3 Kategori)
+  // 12 · Struktur Ukuran Ikan (Konsep 3 Kategori — staggered natural depth above reef)
   {
-    shot: shot(P(56, -0.68, -8.8), P(43, -0.74, -9.0)),
+    shot: shot(P(64, -0.68, -7.2), P(46, -0.74, -7.6)),
     heroes: [
-      { sp: 'chromis', d: 9.2, x: 0.9, y: -0.35, face: 1, s: 0.78 },
-      { sp: 'siganus', d: 9.2, x: 2.6, y: -0.35, face: 1, s: 1.65 },
-      { sp: 'plectorhinchus', d: 9.2, x: 4.8, y: -0.35, face: 1, s: 2.55 }
+      { sp: 'chromis', d: 8.4, x: 0.9, y:  0.65, face:  1, s: 0.78 },
+      { sp: 'siganus', d: 9.0, x: 2.5, y: -0.25, face: -1, s: 1.62 },
+      { sp: 'plectorhinchus', d: 9.6, x: 4.5, y: -0.85, face: 1, s: 2.45 }
     ],
     tags: [
       { sp: 'chromis', at: [0, -0.6, 0], dx: 0, dy: 10, align: 'c', nodot: true, html: '<b>Kecil</b>' },
@@ -1362,10 +1904,10 @@ function updCam(dt, t) {
    ACTORS & 3D EXHIBITION BOARDS POSITIONING
    ========================================================= */
 function applyActors(i) {
-  const sl = SL[i], s = sl.shot, { fwd, right, up } = basis(s), usedFish = new Set(), usedBoards = new Set();
+  const sl = SL[i], s = sl.shot, { fwd, right, up } = basis(s), usedFish = new Set(), usedBoards = new Set(), usedJaws = new Set();
   const place = (d, x, y, clampTerrain = true) => {
     const p = s.pos.clone().addScaledVector(fwd, d).addScaledVector(right, x).addScaledVector(up, y);
-    if (clampTerrain) p.y = Math.max(p.y, terrainH(p.x, p.z) + 1.1);
+    if (clampTerrain) p.y = Math.max(p.y, terrainH(p.x, p.z) + 2.5);
     return p;
   };
 
@@ -1404,6 +1946,21 @@ function applyActors(i) {
   for (const id in BOARDS) {
     if (!usedBoards.has(id)) BOARDS[id].tgt = null;
   }
+  // 3D Macro Jaw Models (Slide 10)
+  for (const jp of (sl.jaws || [])) {
+    const j = JAWS[jp.id]; if (!j) continue;
+    usedJaws.add(jp.id);
+    const pos = place(jp.d, jp.x, jp.y, false);
+    const lookDir = s.pos.clone().sub(pos).normalize();
+    const qBase = lookQ(lookDir);
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(up, jp.yaw || 0);
+    const qTarget = qYaw.multiply(qBase);
+    if (j.alpha <= 0.02) { j.pos.copy(pos).addScaledVector(fwd, 2.2); j.q.copy(qTarget); j.s = (jp.s || 1) * 0.7; }
+    j.tgt = { pos, q: qTarget, s: jp.s || 1 };
+  }
+  for (const id in JAWS) {
+    if (!usedJaws.has(id)) JAWS[id].tgt = null;
+  }
   setVideoSlideActive(Boolean(sl.videoSlide));
 }
 
@@ -1411,9 +1968,11 @@ function steer(o, dt, t, k) {
   let desired;
   if (o.tgt) {
     desired = o.tgt.pos.clone();
-    desired.x += Math.sin(t * 0.7 + (o.seed || 0)) * 0.16;
-    desired.y += Math.sin(t * 1.05 + (o.seed || 0) * 2) * 0.12;
-    desired.z += Math.cos(t * 0.6 + (o.seed || 0)) * 0.16;
+    // Natural organic figure-8 reef hovering so fish feel genuinely alive
+    const sd = o.seed || 0;
+    desired.x += Math.sin(t * 0.55 + sd) * 0.34;
+    desired.y += Math.sin(t * 0.85 + sd * 1.9) * 0.22;
+    desired.z += Math.cos(t * 0.48 + sd * 1.3) * 0.28;
   } else if (o.exit) {
     desired = o.exit.clone(); o.exitT += dt; if (o.exitT > 2.8) o.pres = Math.max(0, o.pres - dt * 1.1);
   } else return false;
@@ -1658,6 +2217,7 @@ function updTags() {
     if (tg.world) _v.copy(tg.world);
     else if (tg.cfg.sp) _v.set(...(tg.cfg.at || [0, 0, 0])).applyMatrix4(HEROES[tg.cfg.sp].matrix);
     else if (tg.cfg.board && BOARDS[tg.cfg.board]) _v.set(...(tg.cfg.at || [0, 0, 0])).applyMatrix4(BOARDS[tg.cfg.board].grp.matrixWorld);
+    else if (tg.cfg.jaw && JAWS[tg.cfg.jaw]) _v.set(...(tg.cfg.at || [0, 0, 0])).applyMatrix4(JAWS[tg.cfg.jaw].root.matrixWorld);
     else if (tg.cfg.school) _v.copy(SCHOOL.pos);
     _v.project(camera);
     tg.el.style.transform = `translate(${((_v.x + 1) / 2 * 1920).toFixed(1)}px,${((1 - _v.y) / 2 * 1080).toFixed(1)}px)`;
@@ -1898,6 +2458,10 @@ function tick(now) {
   const ro = u > 0.5 ? 7 : 3; bubbles.renderOrder = ro; snow.renderOrder = ro;
   for (const r of rays) r.rotation.y = Math.atan2(camera.position.x - r.position.x, camera.position.z - r.position.z);
   for (const b of boats) { b.g.position.y = 0.12 + Math.sin(t * 1.1 + b.seed) * 0.08; b.g.rotation.z = Math.sin(t * 0.9 + b.seed) * 0.04; }
+  for (const c of CLOUDS) {
+    c.g.position.x = c.baseX + Math.sin(t * 0.015 * c.speed + c.seed) * 26;
+    c.g.visible = u < 0.85;
+  }
 
   const isUnder = cy < 0;
   if (isUnder !== wasUnder && started) {
@@ -1922,9 +2486,9 @@ function tick(now) {
   }
   bGeo.attributes.position.needsUpdate = true; bGeo.attributes.aLife.needsUpdate = true;
 
-  updAmbient(t); updHeroes(dt, t); updBoards(dt, t); updTags(); updAudio(dt, t, u);
+  updAmbient(t); updHeroes(dt, t); updBoards(dt, t); updJaws(dt, t); updWhalesAndSplash(dt, t); updTags(); updAudio(dt, t, u);
 
-  depthEl.classList.toggle('on', started && !(cur >= 0 && SL[cur].boards?.length > 0));
+  depthEl.classList.toggle('on', started && !(cur >= 0 && (SL[cur].boards?.length > 0 || SL[cur].jaws?.length > 0)));
   const dm = cy; dlabel.textContent = dm < 0 ? 'KEDALAMAN' : 'KETINGGIAN';
   dval.textContent = (dm < 0 ? '−' : '+') + Math.abs(dm).toFixed(dm < 0 ? 1 : 0) + ' m';
   dmark.style.top = (clamp(50 - (dm >= 0 ? Math.min(dm / 120, 1) * 50 : Math.max(dm / 20, -1) * 50), 0, 100)) + '%';
