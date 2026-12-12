@@ -113,10 +113,28 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 48, 24), new THREE.Sha
   vertexShader: `varying vec3 vD; void main(){ vD=normalize(position); vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position=p.xyww; }`,
   fragmentShader: `uniform vec3 uSun,uUnderCol; uniform float uTime,uUnder; varying vec3 vD;
   ${GL_NOISE} ${GL_SKY}
-  void main(){ vec3 d=normalize(vD); vec3 c=skyCol(d,uTime);
-    if(d.y>0.){ vec2 cp=d.xz/(d.y+.12)*1.3+vec2(uTime*.004,uTime*.001); float cl=smoothstep(.52,.82,fbm(cp));
-      cl*=smoothstep(0.,.18,d.y); float s=max(dot(d,uSun),0.); c=mix(c,vec3(1.,.97,.93)*(.92+.25*pow(s,4.)),cl*.78); }
-    c=mix(c,uUnderCol,uUnder); gl_FragColor=vec4(c,1.); }`,
+  void main(){
+    vec3 d=normalize(vD); vec3 c=skyCol(d,uTime);
+    if(d.y>0.002){
+      float s=max(dot(d,uSun),0.);
+      // Layer 1: High-altitude wispy tropical cirrus streaks
+      vec2 cp1=d.xz/(d.y+.18)*vec2(1.4,2.6)+vec2(uTime*.003,uTime*.0008);
+      vec2 warp=vec2(fbm(cp1*.8+3.1),fbm(cp1*.8-2.4));
+      float cir=smoothstep(.54,.84,fbm(cp1+warp*.65))*smoothstep(.02,.28,d.y)*smoothstep(.92,.35,d.y);
+      c=mix(c,vec3(1.,.97,.92)*(.94+.22*pow(s,4.)),cir*.55);
+      // Layer 2: Soft sunlit cumulus horizon bank with directional shadow base
+      vec2 cp2=d.xz/(d.y+.09)*1.05+vec2(uTime*.005,-uTime*.0015);
+      float baseD=fbm(cp2*1.2+vec2(fbm(cp2*1.8)*.55));
+      float cum=smoothstep(.46,.76,baseD)*smoothstep(.0,.12,d.y)*smoothstep(.55,.16,d.y);
+      float sunSample=fbm((cp2+uSun.xz*.08)*1.2);
+      float litMix=clamp(.55+(baseD-sunSample)*2.6+pow(s,3.)*.35,0.,1.);
+      vec3 cDark=mix(vec3(.62,.72,.83),vec3(.82,.78,.76),pow(s,2.)*.5);
+      vec3 cBright=vec3(1.,.98,.94)+vec3(1.,.86,.65)*pow(s,6.)*.45;
+      c=mix(c,mix(cDark,cBright,litMix),cum*.85);
+    }
+    c=mix(c,uUnderCol,uUnder);
+    gl_FragColor=vec4(c,1.);
+  }`,
   side: THREE.BackSide, depthWrite: false, fog: false
 }));
 sky.renderOrder = -10; sky.frustumCulled = false;
@@ -344,125 +362,252 @@ const boats = [];
 }
 
 /* =========================================================
-   2 DISTANT ISLANDS (MARATUA & SANGALAKI) + 3D CLOUDS
+   2 PHOTO-REALISTIC DISTANT ISLANDS (MARATUA & SANGALAKI)
+   + VOLUMETRIC SHADER 3D TROPICAL CLOUDS
    ========================================================= */
-function buildDistantIsland(cx, cz, rx, rz, maxH, yaw, seed) {
+function buildDistantIsland(cx, cz, rx, rz, maxH, yaw, seed, isKarst) {
   const rnd = rng(seed);
   const grp = new THREE.Group();
   grp.position.set(cx, 0, cz);
   grp.rotation.y = yaw;
 
-  // Shallow turquoise lagoon halo beneath water surface
-  const lagGeo = new THREE.CircleGeometry(1, 48);
+  // 1. Irregular organic coral reef flat, turquoise sandbank & animated surf ring
+  const lagGeo = new THREE.PlaneGeometry(rx * 4.2, rz * 4.2, 1, 1);
   lagGeo.rotateX(-Math.PI / 2);
-  lagGeo.scale(rx * 1.65, 1, rz * 1.65);
   const lagMat = new THREE.ShaderMaterial({
-    uniforms: { ...fogU() },
-    vertexShader: `varying vec2 vUv;
+    uniforms: { ...fogU(), uTime: U.time, uSeed: { value: seed * 0.13 }, uBend: { value: isKarst ? 0.24 : 0.06 } },
+    vertexShader: `varying vec2 vUv; varying vec3 vW;
       #include <fog_pars_vertex>
-      void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.); vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
+      void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.); vW=wp.xyz;
+        vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
       }`,
-    fragmentShader: `varying vec2 vUv;
+    fragmentShader: `uniform float uTime, uSeed, uBend; varying vec2 vUv; varying vec3 vW;
+      ${GL_NOISE}
       #include <fog_pars_fragment>
-      void main(){ float r=length((vUv-.5)*2.); float a=smoothstep(1.,.55,r)*.78;
-        vec3 col=mix(vec3(.24,.88,.82),vec3(.07,.54,.68),smoothstep(.45,.95,r));
-        float foam=exp(-pow((r-.62)/.04,2.))*.65;
-        col=mix(col,vec3(.96,.99,1.),foam);
-        gl_FragColor=vec4(col,clamp(a+foam*.5,0.,1.));
+      void main(){
+        vec2 p=(vUv-.5)*2.;
+        p.y+=uBend*p.x*p.x;
+        float warp=(fbm(p*2.6+uSeed)-.5)*.28 + (fbm(p*6.2-uSeed)-.5)*.10;
+        float r=length(p)+warp;
+        if(r>1.02) discard;
+        // Multi-band realistic coral atoll water: bright sandy shoal -> turquoise lagoon -> reef crest -> deep drop
+        vec3 shoal=vec3(.48,.92,.85);
+        vec3 lagC=vec3(.14,.74,.78);
+        vec3 reefEdge=vec3(.05,.40,.58);
+        float patchN=fbm(vW.xz*.07+uSeed);
+        vec3 col=mix(shoal,lagC,smoothstep(.34,.64,r));
+        col=mix(col,reefEdge,smoothstep(.64,.92,r));
+        // Subtle submerged coral patches visible through shallow water
+        col=mix(col,col*vec3(.58,.68,.62),smoothstep(.56,.78,patchN)*smoothstep(.88,.45,r)*.45);
+        // Animated breaking surf foam along the outer reef crest & shoreline
+        float wave=sin(r*24.-uTime*1.8+patchN*6.)*.5+.5;
+        float crestFoam=exp(-pow((r-.76)/.042,2.))*(.45+.55*wave)*smoothstep(.35,.72,fbm(vW.xz*.16+uTime*.15));
+        float shoreFoam=exp(-pow((r-.42)/.028,2.))*(.35+.65*wave)*.7;
+        float foam=clamp(crestFoam+shoreFoam,0.,1.);
+        col=mix(col,vec3(.96,.99,1.),foam*.85);
+        float alpha=smoothstep(1.0,.72,r)*.86;
+        gl_FragColor=vec4(col,clamp(alpha+foam*.5,0.,1.));
       #include <fog_fragment>
       }`,
     transparent: true, depthWrite: false, fog: true
   });
   const lag = new THREE.Mesh(lagGeo, lagMat);
-  lag.position.y = 0.06;
+  lag.position.y = 0.08;
   lag.renderOrder = 6;
   grp.add(lag);
 
-  // Sculpted island landmass (sandy beach -> lush green tropical hills)
-  const g = new THREE.PlaneGeometry(rx * 2.4, rz * 2.4, 52, 52);
+  // 2. High-res sculpted organic landmass (smooth-shaded with custom tropical terrain & rainforest canopy shader!)
+  const g = new THREE.PlaneGeometry(rx * 2.5, rz * 2.5, 96, 96);
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
-  const cols = new Float32Array(p.count * 3);
-  const cSand = new C('#efe0bd'), cLush1 = new C('#2b6327'), cLush2 = new C('#478436'), tmpC = new C();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i);
-    // Slight crescent bend for natural archipelago look
-    const bz = z + 0.18 * (x * x) / Math.max(rx, 1);
-    const d = Math.hypot(x / rx, bz / rz);
-    const n = fbm(x * 0.06 + seed, z * 0.06 - seed);
-    let h = maxH * Math.pow(Math.max(0, 1 - d * d), 1.35) * (0.75 + 0.5 * n) - 0.65;
-    if (d > 1.05) h = -1.2;
-    p.setY(i, h);
-    if (h < 1.1) tmpC.copy(cSand);
-    else tmpC.copy(cLush1).lerp(cLush2, clamp((h - 1.1) / maxH + (n - 0.5) * 0.5, 0, 1));
-    cols[i * 3] = tmpC.r; cols[i * 3 + 1] = tmpC.g; cols[i * 3 + 2] = tmpC.b;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const bendK = isKarst ? 0.24 : 0.06;
+  const landH = (x, z) => {
+    const bz = z + bendK * (x * x) / Math.max(rx, 1);
+    const w = (fbm(x * 0.055 + seed, z * 0.055 - seed) - 0.5) * 0.34;
+    const d = Math.hypot(x / rx, bz / rz) + w;
+    if (d > 1.06) return -1.6;
+    const ridge = fbm(x * 0.085 - seed * 0.7, z * 0.085 + seed * 0.3);
+    const fine = fbm(x * 0.28 + seed, z * 0.28);
+    // Maratua: dramatic terraced karst hills; Sangalaki: soft flat-crowned coral cay
+    const base = isKarst
+      ? maxH * Math.pow(Math.max(0, 1 - d * d), 1.08) * (0.62 + 0.72 * ridge)
+      : maxH * Math.pow(Math.max(0, 1 - Math.pow(d, 2.2)), 0.75) * (0.78 + 0.38 * ridge);
+    // Add organic canopy micro-undulation above beach height
+    const canopyBump = base > 1.4 ? (fine - 0.5) * (isKarst ? 2.4 : 1.9) : 0;
+    return base + canopyBump - 0.55;
+  };
+  for (let i = 0; i < p.count; i++) p.setY(i, landH(p.getX(i), p.getZ(i)));
   g.computeVertexNormals();
-  const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
-  grp.add(land);
 
-  // Distant tree canopy puffs on top
-  const treeCount = Math.floor(rx * 2.2);
-  const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }), treeCount);
-  const greens = ['#285e24', '#38762d', '#498937', '#235021'];
-  let ti = 0;
-  for (let k = 0; k < treeCount * 6 && ti < treeCount; k++) {
-    const tx = (rnd() * 2 - 1) * rx * 0.85, tz = (rnd() * 2 - 1) * rz * 0.85;
-    const bz = tz + 0.18 * (tx * tx) / Math.max(rx, 1);
-    const d = Math.hypot(tx / rx, bz / rz);
-    if (d > 0.78) continue;
-    const n = fbm(tx * 0.06 + seed, tz * 0.06 - seed);
-    const h = maxH * Math.pow(Math.max(0, 1 - d * d), 1.35) * (0.75 + 0.5 * n) - 0.65;
-    if (h < 1.0) continue;
-    const s = 1.6 + rnd() * 2.4;
-    dummy.position.set(tx, h + s * 0.35, tz);
-    dummy.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
-    dummy.scale.set(s, s * (0.7 + rnd() * 0.4), s);
-    dummy.updateMatrix();
-    trees.setMatrixAt(ti, dummy.matrix);
-    trees.setColorAt(ti, new C(greens[Math.floor(rnd() * greens.length)]));
-    ti++;
+  const landMat = new THREE.ShaderMaterial({
+    uniforms: { ...fogU(), uSun: U.sun, uSunCol: U.sunCol, uAmb: U.amb, uMaxH: { value: maxH }, uKarst: { value: isKarst ? 1 : 0 }, uSeed: { value: seed } },
+    vertexShader: `varying vec3 vW; varying vec3 vN; varying float vH;
+      #include <fog_pars_vertex>
+      void main(){ vec4 wp=modelMatrix*vec4(position,1.); vW=wp.xyz; vH=position.y;
+        vN=normalize(mat3(modelMatrix)*normal);
+        vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform vec3 uSun,uSunCol,uAmb; uniform float uMaxH,uKarst,uSeed;
+      varying vec3 vW; varying vec3 vN; varying float vH;
+      ${GL_NOISE}
+      #include <fog_pars_fragment>
+      void main(){
+        vec3 N=normalize(vN);
+        float slope=1.-max(N.y,0.);
+        float n1=fbm(vW.xz*.14+uSeed);
+        float n2=fbm(vW.xz*.55-uSeed);
+        float micro=vn(vW.xz*1.45);
+        // Realistic tropical island strata: wet sand -> warm dry sand -> coastal scrub -> dense layered rainforest -> pale limestone cliff
+        vec3 wetSand=vec3(.82,.77,.65);
+        vec3 drySand=vec3(.96,.91,.78);
+        vec3 deepCanopy=vec3(.11,.29,.14);
+        vec3 midCanopy=vec3(.20,.43,.18);
+        vec3 sunCanopy=vec3(.34,.55,.22);
+        vec3 karstCliff=vec3(.66,.64,.59);
+
+        vec3 col=mix(wetSand,drySand,smoothstep(.02,.48,vH));
+        // Rich dappled rainforest canopy (looks like thousands of dense crowns instead of geometric blobs)
+        vec3 forest=mix(deepCanopy,midCanopy,smoothstep(.28,.68,n1));
+        forest=mix(forest,sunCanopy,smoothstep(.45,.82,n2)*(.6+.4*micro));
+        // Subtle crown ambient occlusion in canopy crevices
+        forest*=(.76+.38*micro);
+        float vegMask=smoothstep(.75,1.65,vH+(n1-.5)*1.1);
+        col=mix(col,forest,vegMask);
+
+        // Exposed tropical limestone karst cliffs on steep Maratua slopes
+        if(uKarst>.5){
+          float cliff=smoothstep(.26,.54,slope+(n2-.5)*.16)*smoothstep(.8,2.2,vH);
+          col=mix(col,karstCliff*(.82+.32*n2),cliff*.85);
+        }
+
+        // Perturb lighting normal subtly for natural canopy texture
+        vec3 Np=normalize(N+vec3((micro-.5)*.38,0.,(n2-.5)*.38)*vegMask);
+        float dif=max(dot(Np,uSun),0.);
+        vec3 lit=col*(uAmb*1.08+uSunCol*dif*.96);
+        // Subtle warm coastal atmospheric perspective mist
+        float dist=length(cameraPosition-vW);
+        float haze=smoothstep(90.,360.,dist)*.42;
+        lit=mix(lit,vec3(.78,.86,.91),haze);
+        gl_FragColor=vec4(lit,1.);
+      #include <fog_fragment>
+      }`,
+    fog: true
+  });
+  grp.add(new THREE.Mesh(g, landMat));
+
+  // 3. Delicate shoreline miniature palm silhouettes (real curved palms, ZERO icosahedron balls!)
+  const palmParts = [];
+  const pCurve = new THREE.CatmullRomCurve3([new V3(0, 0, 0), new V3(0.18, 1.8, 0), new V3(0.55, 3.6, 0)]);
+  const pTrunk = new THREE.TubeGeometry(pCurve, 8, 0.11, 5);
+  const ptc = new Float32Array(pTrunk.attributes.position.count * 3);
+  for (let i = 0; i < ptc.length; i += 3) { ptc[i] = 0.45; ptc[i + 1] = 0.35; ptc[i + 2] = 0.24; }
+  pTrunk.setAttribute('color', new THREE.BufferAttribute(ptc, 3)); palmParts.push(pTrunk);
+  for (let k = 0; k < 7; k++) {
+    const lf = new THREE.PlaneGeometry(0.45, 2.4, 1, 5); lf.translate(0, 1.2, 0);
+    const lp = lf.attributes.position;
+    for (let i = 0; i < lp.count; i++) { const y = lp.getY(i), t = y / 2.4; lp.setZ(i, -t * t * 1.4); lp.setX(i, lp.getX(i) * (1 - t * 0.7)); }
+    lf.rotateX(-1.1); lf.rotateY(k / 7 * Math.PI * 2); lf.translate(0.55, 3.55, 0);
+    const lc = new Float32Array(lp.count * 3);
+    for (let i = 0; i < lc.length; i += 3) { lc[i] = 0.22; lc[i + 1] = 0.44; lc[i + 2] = 0.18; }
+    lf.setAttribute('color', new THREE.BufferAttribute(lc, 3)); palmParts.push(lf);
   }
-  trees.count = ti;
-  grp.add(trees);
+  const pGeo = mergeGeometries(palmParts.map(x => x.toNonIndexed())); pGeo.computeVertexNormals();
+  const palmCount = isKarst ? 26 : 18;
+  const palms = new THREE.InstancedMesh(pGeo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 }), palmCount);
+  let pi = 0;
+  for (let k = 0; k < palmCount * 10 && pi < palmCount; k++) {
+    const tx = (rnd() * 2 - 1) * rx * 0.92, tz = (rnd() * 2 - 1) * rz * 0.92;
+    const h = landH(tx, tz);
+    if (h < 0.55 || h > 2.6) continue;
+    const s = 0.65 + rnd() * 0.55;
+    dummy.position.set(tx, h - 0.15, tz); dummy.rotation.set(0, rnd() * 6.28, 0); dummy.scale.setScalar(s);
+    dummy.updateMatrix(); palms.setMatrixAt(pi++, dummy.matrix);
+  }
+  palms.count = pi;
+  grp.add(palms);
+
   scene.add(grp);
   return grp;
 }
-// Pulau Maratua (larger elongated karst island in distance) & Pulau Sangalaki (smaller conservation island)
-buildDistantIsland(34, -195, 36, 17, 11.5, -0.25, 311);
-buildDistantIsland(-108, -122, 22, 14, 7.2, 0.42, 719);
+// Pulau Maratua (dramatic crescent karst island) & Pulau Sangalaki (low tropical coral cay)
+buildDistantIsland(36, -198, 40, 17, 15.5, -0.22, 311, true);
+buildDistantIsland(-106, -124, 24, 15, 6.2, 0.42, 719, false);
 
-// Volumetric-style 3D drifting tropical clouds
+// Photo-realistic Volumetric Shader 3D Tropical Cumulus Clouds (billowing domain-warped FBM, zero polygon edges!)
 const CLOUDS = [];
 {
-  const puffGeo = new THREE.IcosahedronGeometry(1, 2);
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff', emissive: '#cde2f2', emissiveIntensity: 0.25,
-    roughness: 1.0, transparent: true, opacity: 0.78, depthWrite: false, fog: true
-  });
-  const cloudPositions = [
-    [-160, 76, -130, 1.3], [-45, 86, -165, 1.5], [85, 80, -190, 1.6], [190, 74, -120, 1.4],
-    [-210, 72, 25, 1.4], [-95, 92, 165, 1.5], [70, 84, 155, 1.4], [195, 78, 70, 1.3],
-    [15, 95, -80, 1.2], [-135, 82, -45, 1.2], [140, 88, -35, 1.3], [-30, 96, 95, 1.2],
-    [220, 82, -210, 1.7], [-220, 84, -195, 1.6]
-  ];
-  cloudPositions.forEach(([x, y, z, sc], idx) => {
-    const cg = new THREE.Group();
-    const puffs = 5 + (idx % 4);
-    for (let k = 0; k < puffs; k++) {
-      const m = new THREE.Mesh(puffGeo, cloudMat);
-      const ang = (k / puffs) * Math.PI * 2;
-      const rad = k === 0 ? 0 : (5.5 + (k % 3) * 3.8);
-      m.position.set(Math.cos(ang) * rad * 1.4, (k === 0 ? 2.2 : (k % 2 ? 0.6 : -0.6)), Math.sin(ang) * rad * 0.8);
-      const ps = (k === 0 ? 10.5 : (6.5 + (k % 3) * 2.2)) * sc;
-      m.scale.set(ps * 1.35, ps * 0.52, ps * 0.95);
-      cg.add(m);
+  const cloudPlane = new THREE.PlaneGeometry(1, 1);
+  const CLOUD_VS = `varying vec2 vUv; varying vec3 vW;
+    #include <fog_pars_vertex>
+    void main(){ vUv=uv; vec4 wp=modelMatrix*vec4(position,1.); vW=wp.xyz;
+      vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
+    #include <fog_vertex>
+    }`;
+  const CLOUD_FS = `uniform float uSeed, uTime; uniform vec3 uSun;
+    varying vec2 vUv; varying vec3 vW;
+    ${GL_NOISE}
+    float cDensity(vec2 p, float sd){
+      // Realistic cumulus shape: flat base (y ~ -0.35), piled billowy cauliflower crown on top
+      vec2 q=p;
+      float flatBase=smoothstep(-.48,-.16,q.y);
+      float dome=1.-length(vec2(q.x*1.12, (q.y+.05)*1.42));
+      float lobe2=1.-length(vec2((q.x-.28)*1.55, (q.y-.10)*1.75));
+      float lobe3=1.-length(vec2((q.x+.30)*1.60, (q.y+.02)*1.85));
+      float baseShape=max(dome, max(lobe2, lobe3)) * flatBase;
+      vec2 w=vec2(fbm(p*2.6+sd+uTime*.006), fbm(p*2.6-sd-uTime*.005));
+      float detail=fbm(p*3.8+w*.65+sd);
+      float d=baseShape + (detail-.46)*.68;
+      // Soft feather mask so plane edges NEVER show
+      float edge=smoothstep(.96,.48,length(p*vec2(1.05,1.25)));
+      return clamp(smoothstep(.04,.58,d)*edge,0.,1.);
     }
-    cg.position.set(x, y, z);
-    scene.add(cg);
-    CLOUDS.push({ g: cg, baseX: x, speed: 0.8 + (idx % 4) * 0.35, seed: idx * 1.7 });
+    #include <fog_pars_fragment>
+    void main(){
+      vec2 p=(vUv-.5)*2.;
+      float d=cDensity(p,uSeed);
+      if(d<.01) discard;
+      // Directional self-shadowing toward sun for true 3D volumetric fluffiness
+      float dSun=cDensity(p+vec2(.09,.12),uSeed);
+      float light=clamp(.52+(d-dSun)*2.4 + smoothstep(-.35,.45,p.y)*.38, 0., 1.);
+      vec3 shadowCol=vec3(.64,.73,.84);
+      vec3 brightCol=vec3(1.0,.98,.94);
+      vec3 col=mix(shadowCol,brightCol,light);
+      // Warm golden silver-lining scatter along sunlit upper edges
+      float rim=(1.-d)*d*3.4*smoothstep(-.1,.4,p.y);
+      col+=vec3(1.,.90,.72)*rim*.42;
+      float alpha=pow(d,.82)*.86;
+      gl_FragColor=vec4(col,alpha);
+    #include <fog_fragment>
+    }`;
+
+  const cloudConfigs = [
+    [-165, 68, -165, 115, 48, 1.3],
+    [-42,  76, -215, 145, 58, 2.7],
+    [95,   70, -230, 138, 56, 4.1],
+    [195,  66, -135, 120, 50, 5.5],
+    [-195, 64,  -45, 110, 44, 6.9],
+    [-120, 42,  165, 145, 52, 8.3],
+    [25,   46,  180, 140, 50, 9.7],
+    [185,  54,   65, 118, 46, 11.1],
+    [-190, 40,   75, 130, 48, 12.1],
+    [-15,  88, -135,  96, 38, 12.5],
+    [140,  82,  -55, 105, 42, 13.9],
+    [-235, 72, -220, 150, 60, 15.3]
+  ];
+  cloudConfigs.forEach(([x, y, z, w, h, sd], idx) => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { ...fogU(), uSeed: { value: sd }, uTime: U.time, uSun: U.sun },
+      vertexShader: CLOUD_VS, fragmentShader: CLOUD_FS,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true
+    });
+    const m = new THREE.Mesh(cloudPlane, mat);
+    m.position.set(x, y, z);
+    m.scale.set(w, h, 1);
+    m.renderOrder = -2;
+    scene.add(m);
+    CLOUDS.push({ g: m, baseX: x, speed: 0.7 + (idx % 4) * 0.3, seed: sd });
   });
 }
 
@@ -1252,134 +1397,363 @@ const rays = [];
 }
 
 /* =========================================================
-   SLIDE 10: 4 REALISTIC 3D MACRO FISH JAWS & TEETH MODELS
+   SLIDE 10: 4 REALISTIC ANATOMICAL 3D FISH HEAD & TEETH MODELS
+   Laterally-compressed scaled fish busts + articulated jaws + enamel teeth
    ========================================================= */
 const JAWS = {};
 {
-  const toothMat = new THREE.MeshStandardMaterial({ color: '#fffdf5', emissive: '#3e382b', emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.08 });
-  const beakMat = new THREE.MeshStandardMaterial({ color: '#f4fbf7', emissive: '#2c3d38', emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.06 });
-  const gumMat = new THREE.MeshStandardMaterial({ color: '#a8444e', roughness: 0.6 });
-  const mouthDark = new THREE.MeshStandardMaterial({ color: '#14090d', roughness: 0.9 });
+  const toothMat = new THREE.MeshStandardMaterial({
+    color: '#fffef6', emissive: '#4d4638', emissiveIntensity: 0.45,
+    roughness: 0.14, metalness: 0.12
+  });
+  const beakMat = new THREE.MeshStandardMaterial({
+    color: '#e8faf2', emissive: '#2c4a42', emissiveIntensity: 0.4,
+    roughness: 0.18, metalness: 0.08
+  });
+  const palateMat = new THREE.MeshStandardMaterial({ color: '#8f303a', roughness: 0.48, side: THREE.DoubleSide });
+  const throatMat = new THREE.MeshStandardMaterial({ color: '#260b10', roughness: 0.85, side: THREE.DoubleSide });
 
-  function makeJawActor(id, type, skinHex, lipHex) {
+  const JAW_SKIN_VS = `varying vec3 vPos; varying vec3 vN; varying vec3 vWP;
+    #include <fog_pars_vertex>
+    void main(){
+      vPos=position;
+      vec4 wp=modelMatrix*vec4(position,1.); vWP=wp.xyz;
+      vN=normalize(mat3(modelMatrix)*normal);
+      vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+    }`;
+  const JAW_SKIN_FS = `uniform vec3 uTop,uMid,uBelly,uSpot,uAccent,uSun,uSunCol,uAmb;
+    uniform float uMode,uTime,uCaus;
+    varying vec3 vPos; varying vec3 vN; varying vec3 vWP;
+    ${GL_NOISE}
+    float cellD(vec2 p){ vec2 i=floor(p),f=fract(p); float d=9.;
+      for(int y=-1;y<=1;y++){ for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(hh(i+g),hh(i+g+17.)); d=min(d,length(g+.18+o*.64-f)); } }
+      return d; }
+    #include <fog_pars_fragment>
+    void main(){
+      vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
+      vec3 V=normalize(cameraPosition-vWP);
+      float yy=clamp(vPos.y/.55,-1.,1.);
+      vec3 col=mix(uBelly,uMid,smoothstep(-.7,.12,yy));
+      col=mix(col,uTop,smoothstep(.05,.72,yy));
+
+      // Overlapping iridescent diamond fish scales on posterior body & cheek
+      float scaleZone=smoothstep(.18,-.15,vPos.z);
+      vec2 scUV=vec2(vPos.z*19.,vPos.y*22.);
+      float rowOff=mod(floor(scUV.y),2.)*.5;
+      float scEdge=length(fract(vec2(scUV.x+rowOff,scUV.y))-.5);
+      float scRim=smoothstep(.48,.34,scEdge)*smoothstep(.18,.34,scEdge);
+      col*=(1.-.08*scaleZone + .16*scRim*scaleZone);
+
+      // Sculpted gill cover (operculum) arc & preopercle line
+      float gillZ=-.34-.08*yy*yy;
+      float gill=exp(-pow((vPos.z-gillZ)/.018,2.))*smoothstep(.72,.15,abs(yy));
+      col*=(1.-.36*gill);
+      float preOp=exp(-pow((vPos.z-(gillZ+.14))/.012,2.))*smoothstep(.45,.05,abs(yy+.08));
+      col*=(1.-.18*preOp);
+
+      // Species-authentic biological markings
+      if(uMode<.5){ // Herbivora Scarus: turquoise reticulated scales + luminous cyan cheek streak
+        vec2 s=vec2(vPos.z,vPos.y)*16.;
+        float net=smoothstep(.74,.95,max(abs(sin(s.x+s.y)),abs(sin(s.x-s.y))));
+        col=mix(col,uSpot,net*.45*scaleZone);
+        float cheek=exp(-pow((vPos.z-.06)/.14,2.))*smoothstep(.25,-.38,yy);
+        col=mix(col,uAccent,cheek*.55);
+      } else if(uMode<1.5){ // Karnivora Cephalopholis: glowing cerulean blue ocelli ringed in dark brown
+        float d=cellD(vec2(vPos.z*14.,vPos.y*14.+vPos.x*5.));
+        float ring=smoothstep(.26,.19,d)*(1.-smoothstep(.16,.11,d));
+        float dotC=1.-smoothstep(.11,.16,d);
+        col=mix(col,vec3(.16,.09,.06),ring*.75);
+        col=mix(col,uSpot,dotC*.95);
+      } else if(uMode<2.5){ // Planktivora Chromis: metallic aqua-turquoise iridescent sheen
+        float irid=pow(1.-max(dot(N,V),0.),2.2);
+        col=mix(col,uAccent,irid*.48);
+      } else { // Detritivora Ctenochaetus: rich dark umber with fine longitudinal wavy striations
+        float line=smoothstep(.2,.68,sin(vPos.y*48.+sin(vPos.z*12.)*.8));
+        col=mix(col,uSpot,line*.45);
+      }
+
+      // Soft posterior fade into dark ocean depth so bust feels seamlessly organic
+      float backFade=smoothstep(-1.02,-.58,vPos.z);
+      float dif=max(dot(N,uSun),0.);
+      vec3 lit=col*(uAmb*1.25+uSunCol*dif*.98);
+      vec3 Hh=normalize(uSun+V);
+      // Wet glossy mucus-coated fish skin specular
+      lit+=pow(max(dot(N,Hh),0.),52.)*.42*uSunCol*(.6+.4*scRim);
+      lit+=pow(1.-max(dot(N,V),0.),3.0)*.28*vec3(.55,.92,1.);
+      lit+=caustic(vWP.xz*.11,uTime*.55)*uCaus*.28*vec3(.6,.92,1.)*max(N.y,0.);
+      lit=mix(lit*.38,lit,backFade);
+      gl_FragColor=vec4(lit,1.);
+      #include <fog_fragment>
+    }`;
+
+  function createJawSkinMat(cfg) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        ...fogU(), uTime: U.time, uSun: U.sun, uSunCol: U.sunCol, uAmb: U.amb, uCaus: U.caus,
+        uTop: { value: new C(cfg.top) }, uMid: { value: new C(cfg.mid) }, uBelly: { value: new C(cfg.belly) },
+        uSpot: { value: new C(cfg.spot) }, uAccent: { value: new C(cfg.accent) }, uMode: { value: cfg.mode }
+      },
+      vertexShader: JAW_SKIN_VS, fragmentShader: JAW_SKIN_FS, side: THREE.DoubleSide, fog: true
+    });
+  }
+
+  // Sculpt true laterally-compressed anatomical fish head & anterior body bust (NOT a sphere!)
+  function createFishHeadGeo(H, W, snoutSharp, mouthOpenY) {
+    const nu = 32, nv = 24;
+    const pos = [], idx = [];
+    for (let i = 0; i <= nu; i++) {
+      const u = i / nu; // 0 = rear torso (z = -0.95), 1 = snout tip (z = +0.44)
+      const z = lerp(-0.95, 0.44, u);
+      // Streamlined profile: full torso tapering forward over forehead down to anatomical snout
+      const tFront = sstep(0.0, 1.0, u);
+      const profH = H * (0.98 - 0.14 * (1 - tFront)) * Math.pow(Math.max(1 - Math.pow(u, 2.2 / snoutSharp), 0.04), 0.42);
+      const profW = W * Math.pow(Math.max(1 - Math.pow(u, 2.0), 0.05), 0.46);
+      // Subtle operculum swell at u ~ 0.45
+      const gillSwell = 1 + 0.08 * Math.exp(-Math.pow((u - 0.45) / 0.12, 2));
+      const mouthMask = sstep(0.66, 0.96, u);
+
+      for (let j = 0; j <= nv; j++) {
+        const v = j / nv * Math.PI * 2;
+        const sv = Math.sin(v), cv = Math.cos(v);
+        // Realistic compressed cross-section (narrower dorsal ridge, fuller cheeks)
+        const pinch = sv > 0 ? (1 - 0.28 * sv * sv) : (1 - 0.14 * sv * sv);
+        let x = profW * cv * pinch * gillSwell;
+        let y = profH * sv;
+        // Forehead downward slope toward mouth
+        y -= 0.08 * H * u * u;
+        // Carve upper snout roof above open mouth cleft (lower jaw is built as separate articulated mandible!)
+        if (mouthMask > 0.01 && sv < 0.0) {
+          y = lerp(y, mouthOpenY + 0.02 * sv, mouthMask);
+          x *= lerp(1.0, 0.88, mouthMask);
+        }
+        pos.push(x, y, z);
+      }
+    }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const a = i * (nv + 1) + j, b = a + nv + 1; idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  // Sculpt articulated lower mandible (real parabolic U-shaped jawbone)
+  function createMandibleGeo(jawW, jawLen, thick) {
+    const pts = [];
+    for (let k = -8; k <= 8; k++) {
+      const t = k / 8; // -1..1 left-to-right arch
+      const ang = t * Math.PI * 0.48;
+      pts.push(new V3(Math.sin(ang) * jawW, -0.02 * (1 - t * t), Math.cos(ang) * jawLen - jawLen * 0.35));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    return new THREE.TubeGeometry(curve, 24, thick, 10, false);
+  }
+
+  function makeJawActor(id, type, cfg) {
     const root = new THREE.Group();
-    const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.42, metalness: 0.12 });
-    const lipMat = new THREE.MeshStandardMaterial({ color: lipHex, roughness: 0.38, metalness: 0.08 });
+    const skinMat = createJawSkinMat(cfg);
+    const lipMat = new THREE.MeshStandardMaterial({ color: cfg.lip, roughness: 0.32, metalness: 0.1 });
+    const finMat = new THREE.MeshStandardMaterial({ color: cfg.fin, roughness: 0.4, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
 
-    // Sculpted anterior head / snout shell
-    const headGeo = new THREE.SphereGeometry(0.60, 24, 18);
-    headGeo.scale(0.88, 0.85, 1.12);
-    const head = new THREE.Mesh(headGeo, skinMat);
-    head.position.z = -0.36;
+    // 1. Sculpted compressed fish head + anterior body bust
+    const head = new THREE.Mesh(createFishHeadGeo(cfg.H, cfg.W, cfg.sharp, cfg.cleftY), skinMat);
     root.add(head);
 
-    // Dark oral cavity recessed well behind the dental arches
-    const cav = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), mouthDark);
-    cav.scale.set(0.92, 0.72, 0.82);
-    cav.position.set(0, -0.02, -0.04);
-    root.add(cav);
+    // Anterior dorsal fin ridge & paired fan pectoral fins attached seamlessly to back & side!
+    const dShape = new THREE.Shape();
+    dShape.moveTo(0.12, cfg.H * 0.48);
+    dShape.quadraticCurveTo(0.48, cfg.H * 1.12, 0.92, cfg.H * 0.72);
+    dShape.lineTo(0.92, cfg.H * 0.42);
+    dShape.lineTo(0.12, cfg.H * 0.42);
+    const dGeo = new THREE.ShapeGeometry(dShape, 10);
+    dGeo.rotateY(Math.PI / 2); // maps +x (0.12..0.92) -> -z (-0.12..-0.92) right along the dorsal spine!
+    root.add(new THREE.Mesh(dGeo, finMat));
 
-    // Hinged upper & lower jaw groups
+    const pShape = new THREE.Shape();
+    pShape.moveTo(0, 0); pShape.quadraticCurveTo(0.28, 0.12, 0.44, -0.06); pShape.quadraticCurveTo(0.26, -0.26, 0, -0.12);
+    const pGeo = new THREE.ShapeGeometry(pShape, 8);
+    for (const sg of [1, -1]) {
+      const pf = new THREE.Mesh(pGeo, finMat);
+      pf.position.set(sg * cfg.W * 0.88, -cfg.H * 0.22, -0.42);
+      pf.rotation.y = sg > 0 ? 2.65 : 0.49;
+      pf.rotation.z = -0.25;
+      root.add(pf);
+    }
+
+    // Recessed oral throat & reddish palate
+    const throat = new THREE.Mesh(new THREE.SphereGeometry(cfg.jawW * 0.92, 14, 12), throatMat);
+    throat.scale.set(0.95, 0.72, 1.0);
+    throat.position.set(0, -0.04, 0.02);
+    root.add(throat);
+
+    // 2. Articulated Upper & Lower Jaw Groups
     const upper = new THREE.Group();
     const lower = new THREE.Group();
-    upper.position.set(0, 0.08, -0.02);
-    lower.position.set(0, -0.09, -0.02);
+    upper.position.set(0, 0.03, 0.06);
+    lower.position.set(0, -0.08, 0.02);
     root.add(upper, lower);
 
-    // Slimmer anatomical lips so teeth are prominently displayed
-    const archGeo = new THREE.TorusGeometry(0.32, 0.056, 12, 24, Math.PI);
-    const upLip = new THREE.Mesh(archGeo, lipMat);
-    upLip.rotation.x = Math.PI * 0.46;
-    upLip.position.set(0, 0.07, 0.20);
-    upper.add(upLip);
+    // Anatomical parabolic U-shaped upper lip & articulated lower mandible
+    const upArch = new THREE.Mesh(createMandibleGeo(cfg.jawW, cfg.jawLen, 0.046), lipMat);
+    upArch.position.set(0, 0.05, 0.14);
+    upper.add(upArch);
 
-    const loLip = new THREE.Mesh(archGeo, lipMat);
-    loLip.rotation.x = -Math.PI * 0.46;
-    loLip.rotation.z = Math.PI;
-    loLip.position.set(0, -0.07, 0.20);
-    lower.add(loLip);
+    const loArch = new THREE.Mesh(createMandibleGeo(cfg.jawW * 0.98, cfg.jawLen * 1.04, 0.054), skinMat);
+    loArch.position.set(0, -0.04, 0.16);
+    lower.add(loArch);
 
-    // Gum ridges
-    const gumGeo = new THREE.TorusGeometry(0.28, 0.036, 10, 20, Math.PI);
-    const upGum = new THREE.Mesh(gumGeo, gumMat);
-    upGum.rotation.x = Math.PI * 0.48; upGum.position.set(0, 0.03, 0.22); upper.add(upGum);
-    const loGum = new THREE.Mesh(gumGeo, gumMat);
-    loGum.rotation.x = -Math.PI * 0.48; loGum.rotation.z = Math.PI; loGum.position.set(0, -0.03, 0.22); lower.add(loGum);
+    // Chin floor under lower mandible + moist pink oral tongue/floor
+    const chinFloor = new THREE.Mesh(new THREE.CylinderGeometry(cfg.jawW * 0.78, cfg.jawW * 0.92, cfg.jawLen * 0.95, 14), skinMat);
+    chinFloor.rotation.x = Math.PI / 2;
+    chinFloor.scale.set(1, 1, 0.36);
+    chinFloor.position.set(0, -0.09, 0.10);
+    lower.add(chinFloor);
+
+    const tongue = new THREE.Mesh(new THREE.SphereGeometry(cfg.jawW * 0.65, 12, 8), palateMat);
+    tongue.scale.set(0.9, 0.25, 1.15);
+    tongue.position.set(0, -0.02, 0.18);
+    lower.add(tongue);
 
     let tube = null;
     if (type === 'herb') {
-      // Parrotfish fused calcareous beak plates protruding clearly forward!
+      // PARROTFISH (Scarus): Sculpted fused calcareous parrot-beak plates with realistic vertical tooth sutures!
       for (let side = 0; side < 2; side++) {
         const plate = new THREE.Group();
+        const isUp = side === 0;
         for (let k = -4; k <= 4; k++) {
-          const ang = k * 0.24;
-          const seg = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.175, 0.068), beakMat);
-          seg.position.set(Math.sin(ang) * 0.28, side === 0 ? -0.025 : 0.025, 0.22 + Math.cos(ang) * 0.28);
+          const t = k / 4, ang = t * Math.PI * 0.42;
+          const bw = 0.066 * (1 - 0.18 * Math.abs(t));
+          const bh = (isUp ? 0.155 : 0.14) * (1 - 0.25 * Math.abs(t));
+          const seg = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.046), beakMat);
+          seg.position.set(
+            Math.sin(ang) * cfg.jawW * 0.92,
+            isUp ? -0.015 : 0.025,
+            0.16 + Math.cos(ang) * cfg.jawLen * 0.96 - cfg.jawLen * 0.32
+          );
           seg.rotation.y = ang;
-          seg.rotation.x = side === 0 ? 0.16 : -0.16;
+          seg.rotation.x = isUp ? 0.22 : -0.22;
           plate.add(seg);
         }
-        (side === 0 ? upper : lower).add(plate);
+        (isUp ? upper : lower).add(plate);
       }
     } else if (type === 'carn') {
-      // Predator wide jaw with glistening sharp curved conical fangs protruding clearly along front arch!
-      const fangGeo = new THREE.ConeGeometry(0.034, 0.22, 8);
+      // GROUPER (Cephalopholis): Wide gaping predatory jaw lined with 2 rows of glistening curved sharp canine fangs!
+      // Create gently curved fang geometry
+      const fangCurve = new THREE.CatmullRomCurve3([new V3(0, 0, 0), new V3(0, 0.09, -0.012), new V3(0, 0.18, -0.045)]);
+      const fangGeo = new THREE.TubeGeometry(fangCurve, 7, 0.018, 7, false);
+      // Taper tip of curved fang to razor point
+      const fp = fangGeo.attributes.position;
+      for (let i = 0; i < fp.count; i++) {
+        const y = fp.getY(i), t = clamp(y / 0.18, 0, 1);
+        const s = Math.pow(1 - t, 0.85);
+        const cx = 0, cz = -0.045 * t * t;
+        fp.setX(i, cx + (fp.getX(i) - cx) * s);
+        fp.setZ(i, cz + (fp.getZ(i) - cz) * s);
+      }
+      fangGeo.computeVertexNormals();
+
       for (let side = 0; side < 2; side++) {
-        const grp = side === 0 ? upper : lower;
-        for (let k = -5; k <= 5; k++) {
-          const ang = k * 0.23;
-          const isCanine = Math.abs(k) <= 2;
-          const t = new THREE.Mesh(fangGeo, toothMat);
-          const sc = isCanine ? 1.18 : (0.78 + (1 - Math.abs(k) / 6) * 0.22);
-          t.scale.set(sc, sc * (isCanine ? 1.25 : 0.9), sc);
-          t.position.set(Math.sin(ang) * 0.28, side === 0 ? -0.045 : 0.045, 0.22 + Math.cos(ang) * 0.28);
-          t.rotation.x = side === 0 ? Math.PI - 0.18 : 0.18;
-          t.rotation.z = -Math.sin(ang) * 0.14;
-          grp.add(t);
+        const isUp = side === 0;
+        const grp = isUp ? upper : lower;
+        // Outer prominent curved canine row
+        for (let k = -6; k <= 6; k++) {
+          const t = k / 6, ang = t * Math.PI * 0.45;
+          const isFrontCanine = Math.abs(k) === 1 || Math.abs(k) === 2;
+          const sc = isFrontCanine ? 1.22 : (0.72 + (1 - Math.abs(t)) * 0.24);
+          const f = new THREE.Mesh(fangGeo, toothMat);
+          f.scale.set(sc, sc * (isFrontCanine ? 1.25 : 0.92), sc);
+          f.position.set(
+            Math.sin(ang) * cfg.jawW * 0.94,
+            isUp ? 0.02 : -0.01,
+            0.16 + Math.cos(ang) * cfg.jawLen * 0.96 - cfg.jawLen * 0.30
+          );
+          f.rotation.y = ang;
+          f.rotation.x = isUp ? Math.PI : 0;
+          grp.add(f);
+        }
+        // Inner villiform grip teeth row
+        for (let k = -4; k <= 4; k++) {
+          const t = k / 4, ang = t * Math.PI * 0.38;
+          const f = new THREE.Mesh(fangGeo, toothMat);
+          f.scale.set(0.55, 0.58, 0.55);
+          f.position.set(
+            Math.sin(ang) * cfg.jawW * 0.72,
+            isUp ? 0.02 : -0.01,
+            0.12 + Math.cos(ang) * cfg.jawLen * 0.82 - cfg.jawLen * 0.30
+          );
+          f.rotation.y = ang;
+          f.rotation.x = isUp ? Math.PI - 0.18 : 0.18;
+          grp.add(f);
         }
       }
     } else if (type === 'plank') {
-      // Protractile telescoping tubular mouth + tiny suspended glowing plankton dots
+      // CHROMIS (Planktivora): Realistic translucent protractile premaxillary funnel extending forward!
       tube = new THREE.Group();
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.36, 20, 1, true), lipMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.z = 0.28;
-      tube.add(ring);
-      const lipRim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 10, 24), new THREE.MeshStandardMaterial({ color: '#b8fcf0', roughness: 0.3 }));
-      lipRim.position.z = 0.45;
-      tube.add(lipRim);
-      const pMat = new THREE.MeshBasicMaterial({ color: '#b5f8ff' });
-      const pGeo = new THREE.SphereGeometry(0.022, 6, 6);
-      for (let k = 0; k < 10; k++) {
+      const funnelMat = new THREE.MeshStandardMaterial({
+        color: '#88f5e8', roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.88, side: THREE.DoubleSide
+      });
+      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.195, 0.28, 22, 1, true), funnelMat);
+      funnel.rotation.x = Math.PI / 2;
+      funnel.scale.set(0.85, 1.0, 1.0);
+      funnel.position.set(0, -0.01, 0.34);
+      tube.add(funnel);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.026, 10, 24), new THREE.MeshStandardMaterial({ color: '#c8fff6', roughness: 0.2 }));
+      rim.scale.set(0.85, 1.0, 1.0);
+      rim.position.set(0, -0.01, 0.48);
+      tube.add(rim);
+      // Glowing microscopic zooplankton drifting into the suction stream
+      const pMat = new THREE.MeshBasicMaterial({ color: '#c4fbff' });
+      const pGeo = new THREE.SphereGeometry(0.016, 6, 6);
+      for (let k = 0; k < 14; k++) {
         const pm = new THREE.Mesh(pGeo, pMat);
-        pm.position.set(rr(-0.24, 0.24), rr(-0.18, 0.18), rr(0.55, 1.05));
+        pm.position.set(rr(-0.18, 0.18), rr(-0.14, 0.14), rr(0.56, 1.05));
         tube.add(pm);
       }
       root.add(tube);
     } else if (type === 'detr') {
-      // Comb/brush teeth (Ctenochaetus): dense bright comb of 22 fine bristle teeth clearly protruding!
-      const brGeo = new THREE.CylinderGeometry(0.011, 0.014, 0.17, 6);
+      // BRISTLETOOTH TANG (Ctenochaetus): Dense curved comb of 38 ultra-fine flexible brush teeth!
+      const brCurve = new THREE.CatmullRomCurve3([new V3(0, 0, 0), new V3(0, 0.075, 0.012), new V3(0, 0.14, -0.012)]);
+      const brGeo = new THREE.TubeGeometry(brCurve, 6, 0.0068, 5, false);
       for (let side = 0; side < 2; side++) {
-        const grp = side === 0 ? upper : lower;
-        for (let k = -10; k <= 10; k++) {
-          const ang = k * 0.125;
+        const isUp = side === 0;
+        const grp = isUp ? upper : lower;
+        for (let k = -9; k <= 9; k++) {
+          const t = k / 9, ang = t * Math.PI * 0.44;
           const b = new THREE.Mesh(brGeo, toothMat);
-          b.position.set(Math.sin(ang) * 0.28, side === 0 ? -0.035 : 0.035, 0.22 + Math.cos(ang) * 0.28);
-          b.rotation.x = side === 0 ? 0.16 : -0.16;
-          b.rotation.z = -Math.sin(ang) * 0.12;
+          b.scale.set(1, 1 - 0.2 * Math.abs(t), 1);
+          b.position.set(
+            Math.sin(ang) * cfg.jawW * 0.92,
+            isUp ? 0.02 : -0.01,
+            0.16 + Math.cos(ang) * cfg.jawLen * 0.96 - cfg.jawLen * 0.30
+          );
+          b.rotation.y = ang;
+          b.rotation.x = isUp ? Math.PI : 0;
           grp.add(b);
         }
       }
     }
 
-    // Subtle side eyes so viewer instantly recognizes it's a fish head close-up!
-    const eyeW = new THREE.MeshStandardMaterial({ color: '#f5d47a', roughness: 0.25 });
-    const eyeP = new THREE.MeshStandardMaterial({ color: '#05070a', roughness: 0.1, metalness: 0.4 });
+    // 3. Multi-layered Realistic Biological Fish Eyes (socket rim + metallic iris + glossy cornea)
+    const socketMat = new THREE.MeshStandardMaterial({ color: cfg.top, roughness: 0.55 });
+    const irisMat = new THREE.MeshStandardMaterial({ color: cfg.iris, emissive: cfg.iris, emissiveIntensity: 0.22, roughness: 0.2, metalness: 0.35 });
+    const pupMat = new THREE.MeshStandardMaterial({ color: '#030508', roughness: 0.04, metalness: 0.6 });
+    const corneaMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.24 });
+
     for (const sg of [1, -1]) {
-      const ey = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), eyeW);
-      ey.scale.set(0.55, 1, 1); ey.position.set(sg * 0.48, 0.22, -0.18); root.add(ey);
-      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), eyeP);
-      pu.scale.set(0.6, 1, 1); pu.position.set(sg * 0.515, 0.22, -0.16); root.add(pu);
+      const eg = new THREE.Group();
+      eg.position.set(sg * cfg.W * 0.78, cfg.H * 0.24, -0.04);
+      const sock = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.022, 10, 20), socketMat);
+      sock.rotation.y = sg * Math.PI / 2; eg.add(sock);
+      const ir = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 12), irisMat);
+      ir.scale.set(0.45, 1, 1); eg.add(ir);
+      const pu = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 10), pupMat);
+      pu.scale.set(0.45, 1, 1); pu.position.x = sg * 0.028; eg.add(pu);
+      const co = new THREE.Mesh(new THREE.SphereGeometry(0.102, 14, 10), corneaMat);
+      co.scale.set(0.55, 1, 1); co.position.x = sg * 0.01; eg.add(co);
+      root.add(eg);
     }
 
     root.visible = false;
@@ -1388,10 +1762,22 @@ const JAWS = {};
     JAWS[id] = { id, type, root, upper, lower, tube, pos: new V3(0, -90, 0), q: new THREE.Quaternion(), s: 1, tgt: null, alpha: 0, seed: R() * 10 };
   }
 
-  makeJawActor('jaw_herb', 'herb', '#1ba89b', '#62e5d4');
-  makeJawActor('jaw_carn', 'carn', '#944a2a', '#c97b4c');
-  makeJawActor('jaw_plank', 'plank', '#35c9bb', '#88f5e5');
-  makeJawActor('jaw_detr', 'detr', '#4d3b2c', '#735945');
+  makeJawActor('jaw_herb', 'herb', {
+    mode: 0, H: 0.56, W: 0.34, sharp: 1.05, cleftY: -0.02, jawW: 0.25, jawLen: 0.28,
+    top: '#128f88', mid: '#2ac4b8', belly: '#75e2d6', spot: '#146273', accent: '#48e6ea', lip: '#38d2c6', fin: '#28a8c4', iris: '#ffd166'
+  });
+  makeJawActor('jaw_carn', 'carn', {
+    mode: 1, H: 0.54, W: 0.38, sharp: 1.12, cleftY: -0.05, jawW: 0.31, jawLen: 0.34,
+    top: '#6e3f1d', mid: '#9e5d2c', belly: '#cfa06e', spot: '#58d4ff', accent: '#d87e3c', lip: '#8a4c28', fin: '#323f44', iris: '#ffaa38'
+  });
+  makeJawActor('jaw_plank', 'plank', {
+    mode: 2, H: 0.52, W: 0.30, sharp: 1.25, cleftY: -0.01, jawW: 0.20, jawLen: 0.22,
+    top: '#24b4a8', mid: '#62e8d4', belly: '#c4fcf0', spot: '#7ef8e6', accent: '#9effef', lip: '#72ece0', fin: '#6ce2d0', iris: '#b4f8ec'
+  });
+  makeJawActor('jaw_detr', 'detr', {
+    mode: 3, H: 0.62, W: 0.28, sharp: 1.02, cleftY: -0.04, jawW: 0.23, jawLen: 0.25,
+    top: '#32251c', mid: '#4e3c2e', belly: '#685242', spot: '#241a13', accent: '#e8c44a', lip: '#5d493b', fin: '#382a20', iris: '#ffda48'
+  });
 }
 
 function updJaws(dt, t) {
@@ -1403,31 +1789,31 @@ function updJaws(dt, t) {
     if (j.alpha < 0.02) { j.root.visible = false; continue; }
     j.root.visible = true;
     if (j.tgt) {
-      j.pos.lerp(new V3(j.tgt.pos.x, j.tgt.pos.y + Math.sin(t * 1.1 + j.seed) * 0.05, j.tgt.pos.z), k);
+      j.pos.lerp(new V3(j.tgt.pos.x, j.tgt.pos.y + Math.sin(t * 1.05 + j.seed) * 0.045, j.tgt.pos.z), k);
       j.q.slerp(j.tgt.q, k);
       j.s = lerp(j.s, j.tgt.s, k);
     }
     j.root.position.copy(j.pos);
-    // Gentle 3/4 showcase turn so teeth depth is unmistakable in 3D
-    const yawOsc = Math.sin(t * 0.75 + j.seed) * 0.34;
+    // Natural 3/4 biological profile turn so scaled head, eye, gill & protruding 3D teeth all read clearly!
+    const yawOsc = -0.45 + Math.sin(t * 0.68 + j.seed) * 0.32;
     const qAnim = new THREE.Quaternion().setFromAxisAngle(UPV, yawOsc);
     j.root.quaternion.copy(j.q).multiply(qAnim);
     j.root.scale.setScalar(j.s * j.alpha);
 
-    // Living jaw chewing / biting / suction motion
-    const bite = Math.sin(t * 2.1 + j.seed) * 0.5 + 0.5;
+    // Living anatomical jaw articulation
+    const bite = Math.sin(t * 1.9 + j.seed) * 0.5 + 0.5;
     if (j.type === 'carn') {
-      j.upper.rotation.x = -0.18 - bite * 0.24;
-      j.lower.rotation.x = 0.22 + bite * 0.32;
+      j.upper.rotation.x = -0.10 - bite * 0.14;
+      j.lower.rotation.x = 0.28 + bite * 0.34;
     } else if (j.type === 'herb') {
-      j.upper.rotation.x = -0.05 - bite * 0.14;
-      j.lower.rotation.x = 0.08 + bite * 0.18;
+      j.upper.rotation.x = -0.04 - bite * 0.10;
+      j.lower.rotation.x = 0.12 + bite * 0.22;
     } else if (j.type === 'plank' && j.tube) {
-      j.tube.position.z = bite * 0.24;
-      j.upper.rotation.x = -0.04; j.lower.rotation.x = 0.06;
+      j.tube.position.z = bite * 0.22;
+      j.upper.rotation.x = -0.03; j.lower.rotation.x = 0.08 + bite * 0.10;
     } else {
-      j.upper.rotation.x = -0.08 - bite * 0.12;
-      j.lower.rotation.x = 0.10 + bite * 0.16;
+      j.upper.rotation.x = -0.05 - bite * 0.10;
+      j.lower.rotation.x = 0.14 + bite * 0.18;
     }
     j.root.updateMatrixWorld(true);
   }
@@ -1774,14 +2160,14 @@ const SL = [
     ],
     notes: 'Sebagai contoh pengamatan morfologi, kita bedah baronang totol (Siganus guttatus). Tubuhnya pipih tegak dan oval, kepala kecil, mulut kecil di ujung, ekor bercagak, dan punya ciri khas bintik oranye keemasan di tubuh abu-abu keperakannya.'
   },
-  // 10 · Hubungan Morfologi dengan Kebiasaan Makan (ZOOM 3D RAHANG & GIGI!)
+  // 10 · Hubungan Morfologi dengan Kebiasaan Makan (ZOOM 3D RAHANG & GIGI REALISTIS!)
   {
     shot: shot(P(64, -0.52, -6.8), P(46, -0.60, -7.2)),
     jaws: [
-      { id: 'jaw_herb',  d: 6.4, x: 1.35, y:  0.98, yaw: -0.25, s: 0.95 },
-      { id: 'jaw_carn',  d: 6.4, x: 3.45, y:  0.98, yaw: -0.38, s: 0.95 },
-      { id: 'jaw_plank', d: 6.4, x: 1.35, y: -1.05, yaw: -0.25, s: 0.95 },
-      { id: 'jaw_detr',  d: 6.4, x: 3.45, y: -1.05, yaw: -0.38, s: 0.95 }
+      { id: 'jaw_herb',  d: 6.8, x: 0.72, y:  1.10, yaw:  0.08, s: 0.90 },
+      { id: 'jaw_carn',  d: 6.8, x: 2.86, y:  1.10, yaw: -0.04, s: 0.90 },
+      { id: 'jaw_plank', d: 6.8, x: 0.72, y: -0.78, yaw:  0.08, s: 0.90 },
+      { id: 'jaw_detr',  d: 6.8, x: 2.86, y: -0.78, yaw: -0.04, s: 0.90 }
     ],
     tags: [
       { jaw: 'jaw_herb',  at: [0, -0.64, 0.1], dx: 0, dy: 8, align: 'c', nodot: true, html: '<b>Paruh Pengikis</b><span class="chip" style="background:#a5e684;display:block;margin-top:4px">Herbivora · Scarus</span>' },
@@ -2459,7 +2845,8 @@ function tick(now) {
   for (const r of rays) r.rotation.y = Math.atan2(camera.position.x - r.position.x, camera.position.z - r.position.z);
   for (const b of boats) { b.g.position.y = 0.12 + Math.sin(t * 1.1 + b.seed) * 0.08; b.g.rotation.z = Math.sin(t * 0.9 + b.seed) * 0.04; }
   for (const c of CLOUDS) {
-    c.g.position.x = c.baseX + Math.sin(t * 0.015 * c.speed + c.seed) * 26;
+    c.g.position.x = c.baseX + Math.sin(t * 0.012 * c.speed + c.seed) * 28;
+    c.g.lookAt(camera.position.x, c.g.position.y, camera.position.z);
     c.g.visible = u < 0.85;
   }
 
