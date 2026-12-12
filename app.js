@@ -1154,100 +1154,44 @@ const FEED = [
 ];
 
 const SL = [
-  // 01 · Pembuka (Udara)
+  // 01 · Cover / Judul
   {
     shot: frame([-82, 64, 108], [0, 0, 0], 42, 6, 45), dur: 4.8,
-    notes: 'Selamat datang. Kita memulai perjalanan dari udara di atas Pulau Derawan, Kabupaten Berau—lokasi praktikum lapangan Biologi Perikanan Program Studi Akuakultur, Universitas Borneo Tarakan.'
+    notes: 'Halo semuanya! Kami dari Kelompok 1 Akuakultur UBT. Hari ini kami mau berbagi cerita dari praktikum lapangan Biologi Perikanan di perairan Pulau Derawan dan Maratua, Berau.'
   },
-  // 02 · Lokasi & Waktu
+  // 02 · Latar Belakang
+  {
+    shot: shot(P(64, 0.42, 2.5), P(28, 0.1, 0.5)),
+    notes: 'Indonesia punya kekayaan ikan laut yang luar biasa, dan terumbu karang jadi rumah utamanya. Tiap jenis ikan punya bentuk tubuh dan cara makan yang berbeda—dari bentuknya itu kita bisa tahu peran mereka di alam. Makanya Derawan dan Maratua pas banget jadi lokasi pengamatan kami.'
+  },
+  // 03 · Rumusan Masalah & Tujuan
+  {
+    shot: frame([66, 16, 58], [0, 1, -4], 20, 2, 48),
+    notes: 'Ada empat hal utama yang ingin kami jawab: ikan apa saja yang kami temukan, bagaimana hubungan bentuk tubuh dengan makanannya, variasi ukurannya seperti apa, dan bagaimana konsep hubungan panjang–beratnya.'
+  },
+  // 04 · Lokasi & Waktu Praktikum
   {
     shot: frame([44, 24, 52], [0, 1.5, -6], 18, 2, 48),
     tags: [
-      { world: [0, 6.8, 0], dx: 65, dy: -75, html: '<b>Pulau Derawan</b><small>snorkeling · tangkapan nelayan</small>' },
-      { world: [2, 2.2, -38], dx: 55, dy: 45, html: '<b>Dermaga &amp; resort air</b><small>titik keberangkatan</small>' }
+      { world: [0, 6.8, 0], dx: 65, dy: -75, html: '<b>Pulau Derawan</b><small>snorkeling &amp; tangkapan nelayan</small>' },
+      { world: [2, 2.2, -38], dx: 55, dy: 45, html: '<b>Dermaga</b><small>titik berangkat</small>' }
     ],
-    notes: 'Praktikum dilaksanakan pada 7 November 2026 di Kepulauan Derawan. Data ikan diambil di Pulau Derawan dan Pulau Maratua, sedangkan Pulau Sangalaki difokuskan untuk pengamatan penyu.'
+    notes: 'Praktikum kami jalan tanggal 7 November 2026 di Kepulauan Derawan, Berau. Pengamatan ikan kami lakukan di Pulau Derawan dan Maratua. Sementara waktu mampir ke Sangalaki, fokusnya melihat penyu, jadi tidak masuk ke data ikan.'
   },
-  // 03 · Latar Belakang (Coral Triangle)
+  // 05 · Metode Praktikum (Menyelam + 4 Video Asli di Layar 3D!)
   {
-    shot: shot(P(64, 0.42, 2.5), P(28, 0.1, 0.5)),
-    notes: 'Indonesia terletak di jantung Segitiga Terumbu Karang. Penelitian eDNA Marwayana dkk. (2021) mendeteksi 1.099 varian sekuens ikan di 39 lokasi. Kondisi terumbu Derawan telah dipantau dua dekade (Manessa dkk., 2024).'
-  },
-  // 04 · Rumusan Masalah & Tujuan (MENYELAM!)
-  {
-    shot: shot(P(54, 0.35, -2.4), P(42, 0.22, -5.5)), via: [72, 3.8, 24], dur: 4.8,
-    notes: 'Sekarang kita menyelam ke bawah permukaan. Empat rumusan masalah kami: identifikasi morfologi, dugaan kebiasaan makan, variasi struktur ukuran relatif, serta prinsip dan batasan hubungan panjang–berat.'
-  },
-  // 05 · Metodologi & Keterbatasan
-  {
-    shot: shot(P(55, 0.22, -4.8), P(44, 0.10, -2.4)),
-    notes: 'Metode praktikum menggunakan observasi deskriptif berbasis dokumentasi foto dan video dari snorkeling serta tangkapan nelayan, melalui enam tahap pengolahan data. Alat ukur panjang, timbangan digital, dan pengamatan isi lambung tidak tersedia di lapangan.'
-  },
-  // 06 · Papan 3D Dokumentasi Tangkapan Nelayan (6 Foto Asli!)
-  {
-    shot: shot(P(63, 0.12, -5.2), P(46, 0.04, -5.8)),
-    boards: [
-      { id: 'img1', d: 7.9, x: -2.75, y: 1.08, yaw: 0.14, s: 0.78 },
-      { id: 'img2', d: 7.65, x: 0.0, y: 1.08, yaw: 0.0, s: 0.78 },
-      { id: 'img3', d: 7.9, x: 2.75, y: 1.08, yaw: -0.14, s: 0.78 },
-      { id: 'img4', d: 7.9, x: -2.75, y: -1.42, yaw: 0.14, s: 0.78 },
-      { id: 'img5', d: 7.65, x: 0.0, y: -1.42, yaw: 0.0, s: 0.78 },
-      { id: 'img6', d: 7.9, x: 2.75, y: -1.42, yaw: -0.14, s: 0.78 }
-    ],
-    tags: PHOTO_DATA.slice(0, 6).map(p => ({
-      board: p.id, at: [0, -0.98, 0.04], dx: 0, dy: 6, align: 'c', nodot: true, clickBoard: p.id,
-      html: `<b>${p.title}</b><i>${p.sci}</i><small>klik untuk perbesar</small>`
-    })),
-    notes: 'Inilah 6 dokumentasi foto asli ikan hasil tangkapan nelayan di Pulau Derawan yang dipasang di papan pameran 3D: Kakatua, Kerapu bintik biru, Lencam, Baronang totol, Bibir tebal, dan Biji nangka. Klik papan mana saja untuk melihat ukuran penuh.'
-  },
-  // 07 · Papan 3D Dokumentasi Snorkeling (4 Foto Asli!)
-  {
-    shot: shot(P(63, 0.00, -5.6), P(46, -0.08, -6.2)),
-    boards: [
-      { id: 'img7', d: 7.8, x: -1.95, y: 1.15, yaw: 0.12, s: 0.74 },
-      { id: 'img8', d: 7.8, x: 1.95, y: 1.15, yaw: -0.12, s: 0.74 },
-      { id: 'img9', d: 7.8, x: -1.95, y: -1.48, yaw: 0.12, s: 0.74 },
-      { id: 'img10', d: 7.8, x: 1.95, y: -1.48, yaw: -0.12, s: 0.74 }
-    ],
-    tags: PHOTO_DATA.slice(6, 10).map(p => ({
-      board: p.id, at: [0, -1.24, 0.04], dx: 0, dy: 6, align: 'c', nodot: true, clickBoard: p.id,
-      html: `<b>${p.title}</b><i>${p.sci}</i><small>${p.sub.split('·')[2].trim()} · klik perbesar</small>`
-    })),
-    notes: 'Empat dokumentasi berikutnya diambil langsung saat snorkeling di habitat karang alami Pulau Maratua dan Derawan: gerombolan Chromis viridis, Pomacentrus sp., Ctenochaetus sp., dan Chaetodon lunulatus.'
-  },
-  // 08 · Layar Sinema 3D Video Lapangan (4 Video Asli!)
-  {
-    shot: shot(P(63, -0.14, -6.0), P(46, -0.22, -6.6)),
+    shot: shot(P(63, -0.14, -6.0), P(46, -0.22, -6.6)), via: [72, 3.8, 24], dur: 5.0,
     videoSlide: true,
     boards: [
-      { id: 'vidMain', d: 7.6, x: -1.05, y: 0.08, yaw: 0.07, s: 0.86 },
-      { id: 'vidThumb0', d: 8.1, x: 3.15, y: 1.48, yaw: -0.24, s: 0.76 },
-      { id: 'vidThumb1', d: 8.1, x: 3.15, y: 0.25, yaw: -0.24, s: 0.54 },
-      { id: 'vidThumb2', d: 8.1, x: 3.15, y: -0.82, yaw: -0.24, s: 0.76 },
-      { id: 'vidThumb3', d: 8.1, x: 3.15, y: -1.80, yaw: -0.24, s: 0.76 }
+      { id: 'vidMain', d: 7.7, x: 1.45, y: 0.12, yaw: -0.06, s: 0.72 },
+      { id: 'vidThumb0', d: 8.1, x: 4.85, y: 1.68, yaw: -0.28, s: 0.54 },
+      { id: 'vidThumb1', d: 8.1, x: 4.85, y: 0.50, yaw: -0.28, s: 0.42 },
+      { id: 'vidThumb2', d: 8.1, x: 4.85, y: -0.58, yaw: -0.28, s: 0.54 },
+      { id: 'vidThumb3', d: 8.1, x: 4.85, y: -1.48, yaw: -0.28, s: 0.54 }
     ],
-    notes: 'Empat rekaman video asli lapangan diputar langsung di layar 3D bawah laut: pengamatan ikan karang saat snorkeling, suasana peserta & kapal di perairan dangkal, interaksi dekat substrat karang, serta konservasi penyu di Pulau Sangalaki.'
+    notes: 'Kami pakai metode observasi deskriptif lewat foto dan video. Di kanan layar ada rekaman asli kami di lapangan—klik layar kecil di pojok kanan untuk ganti klip, atau klik layar utama untuk perbesar.'
   },
-  // 09 · Hasil Identifikasi: 10 Jenis · 9 Famili (Parade 3D Detail)
-  {
-    shot: shot(P(63, -0.28, -6.4), P(46, -0.36, -7.0)),
-    heroes: ORDER.map((k, i) => ({ sp: k, d: 8.6, x: -4.5 + (i % 5) * 2.25, y: i < 5 ? 1.05 : -1.30, face: 1, s: k === 'chaetodon' ? 1.15 : 1.38 })),
-    tags: ORDER.map(k => ({ sp: k, at: [0, -0.50, 0], dx: 0, dy: 6, align: 'c', nodot: true, html: `<b>${SPECIES[k].name}</b><i>${SPECIES[k].sci}</i><small>${SPECIES[k].fam}</small>` })),
-    notes: 'Hasil identifikasi sementara mencatat 10 jenis ikan dari 9 famili: 6 jenis dari tangkapan nelayan Derawan dan 4 jenis dari snorkeling. Tiga jenis teridentifikasi sampai tingkat spesies, sementara 7 lainnya dipertahankan pada tingkat genus.'
-  },
-  // 10 · Bedah Morfologi: Baronang Totol (3D Detail + Foto Asli Pembanding)
-  {
-    shot: shot(P(53, -0.38, -7.8), P(40, -0.46, -8.0)),
-    heroes: [{ sp: 'siganus', d: 7.8, x: 2.95, y: -0.05, face: -1, s: 3.35 }],
-    tags: [
-      { sp: 'siganus', at: [0, -0.03, 0.50], dx: -55, dy: -135, html: '<b>Mulut kecil, terminal</b><small>moncong pendek</small>' },
-      { sp: 'siganus', at: [0, 0.42, 0.02], dx: 45, dy: -105, html: '<b>Sirip punggung memanjang</b><small>dorsal berduri &amp; lunak</small>' },
-      { sp: 'siganus', at: [0, 0, -0.56], dx: -40, dy: 145, html: '<b>Sirip ekor bercagak</b>' },
-      { sp: 'siganus', at: [0.09, -0.10, 0.08], dx: -55, dy: 165, html: '<b>Totol oranye keemasan</b><small>ciri visual pembeda</small>' }
-    ],
-    notes: 'Objek pengamatan morfologi utama adalah Baronang totol (Siganus guttatus): tubuh pipih tegak oval, moncong pendek, mulut kecil terminal, ekor bercagak, dan totol oranye keemasan. Karakter seperti jenis sisik, jumlah jari-jari sirip, dan gigi tidak dapat dipastikan hanya dari foto.'
-  },
-  // 11 · Bentuk Tubuh, Mulut & Sirip (Teori + 3 Ikan Pembanding)
+  // 06 · Karakteristik Morfologi Ikan
   {
     shot: shot(P(54, -0.48, -8.2), P(41, -0.56, -8.4)),
     heroes: [
@@ -1256,62 +1200,125 @@ const SL = [
       { sp: 'cephalopholis', d: 8.8, x: 3.1, y: -1.85, face: -1, s: 2.15 }
     ],
     tags: [
-      { sp: 'parupeneus', at: [0, 0.25, 0.1], dx: -30, dy: -55, html: '<b>Fusiform · subterminal + kumis</b><i>Parupeneus sp.</i>' },
-      { sp: 'chaetodon', at: [0, 0.48, 0.0], dx: -30, dy: -45, html: '<b>Compressed · pipih lateral</b><i>Chaetodon lunulatus</i>' },
-      { sp: 'cephalopholis', at: [0, 0.28, 0.1], dx: -30, dy: -50, html: '<b>Mulut lebar · predator</b><i>Cephalopholis sp.</i>' }
+      { sp: 'parupeneus', at: [0, 0.25, 0.1], dx: -30, dy: -55, html: '<b>Ramping, mulut di bawah</b><i>Parupeneus sp.</i>' },
+      { sp: 'chaetodon', at: [0, 0.48, 0.0], dx: -30, dy: -45, html: '<b>Pipih &amp; tinggi</b><i>Chaetodon lunulatus</i>' },
+      { sp: 'cephalopholis', at: [0, 0.28, 0.1], dx: -30, dy: -50, html: '<b>Mulut lebar</b><i>Cephalopholis sp.</i>' }
     ],
-    notes: 'Secara morfologis, bentuk tubuh ikan mencerminkan habitatnya: fusiform efisien untuk berenang cepat, sedangkan pipih lateral (compressed) lincah di celah karang. Posisi mulut—terminal, superior, atau inferior—memberi petunjuk awal strategi makan.'
+    notes: 'Untuk mengenali ikan, ada empat hal utama yang kami perhatikan: bentuk tubuh dan kepala, posisi serta bentuk mulut, bentuk sirip dan ekor, lalu sisik dan pola warna tubuhnya.'
   },
-  // 12 · Dugaan Kebiasaan Makan (5 Spesies + Burns dkk., 2024)
+  // 07 · Hasil Identifikasi Ikan (10 Foto Asli di Papan 3D!)
   {
-    shot: shot(P(54, -0.58, -8.6), P(41, -0.66, -8.8)),
+    shot: shot(P(63, 0.12, -5.0), P(46, 0.04, -5.5)),
+    boards: PHOTO_DATA.map((p, i) => ({
+      id: p.id, d: 8.3 + (i % 5 === 2 ? -0.22 : 0), x: -4.45 + (i % 5) * 2.22, y: i < 5 ? 0.92 : -1.48,
+      yaw: [0.15, 0.07, 0, -0.07, -0.15][i % 5], s: p.group === 'nelayan' ? 0.66 : 0.53
+    })),
+    tags: PHOTO_DATA.map(p => ({
+      board: p.id, at: [0, -p.h / 2 - 0.02, 0.04], dx: 0, dy: 6, align: 'c', nodot: true, clickBoard: p.id,
+      html: `<b>${p.title}</b><i>${p.sci}</i>`
+    })),
+    notes: 'Ini dia 10 jenis ikan yang berhasil kami dokumentasikan dan identifikasi. Foto mana saja bisa langsung diklik kalau mau dilihat lebih besar.'
+  },
+  // 08 · Keanekaragaman Famili Ikan (9 Famili + 10 Ikan 3D Detail)
+  {
+    shot: shot(P(63, -0.28, -6.4), P(46, -0.36, -7.0)),
+    heroes: ORDER.map((k, i) => ({ sp: k, d: 8.6, x: -4.5 + (i % 5) * 2.25, y: i < 5 ? 0.95 : -1.35, face: 1, s: k === 'chaetodon' ? 1.15 : 1.38 })),
+    tags: ORDER.map(k => ({ sp: k, at: [0, -0.50, 0], dx: 0, dy: 6, align: 'c', nodot: true, html: `<b>${SPECIES[k].fam}</b><small>${SPECIES[k].name}</small>` })),
+    notes: 'Dari 10 jenis tadi, semuanya tersebar ke 9 famili. Enam jenis kami dapat dari foto tangkapan nelayan, dan empat jenis lainnya dari hasil snorkeling. Cuma famili Pomacentridae yang punya dua jenis.'
+  },
+  // 09 · Pengamatan Morfologi Baronang Totol
+  {
+    shot: shot(P(53, -0.38, -7.8), P(40, -0.46, -8.0)),
+    heroes: [{ sp: 'siganus', d: 7.8, x: 2.95, y: -0.05, face: -1, s: 3.35 }],
+    tags: [
+      { sp: 'siganus', at: [0, -0.03, 0.50], dx: -55, dy: -135, html: '<b>Mulut kecil</b><small>posisi di ujung (terminal)</small>' },
+      { sp: 'siganus', at: [0, 0.42, 0.02], dx: 45, dy: -105, html: '<b>Tubuh pipih &amp; oval</b>' },
+      { sp: 'siganus', at: [0, 0, -0.56], dx: -40, dy: 145, html: '<b>Ekor bercagak</b>' },
+      { sp: 'siganus', at: [0.09, -0.10, 0.08], dx: -55, dy: 165, html: '<b>Bintik oranye keemasan</b><small>ciri khasnya</small>' }
+    ],
+    notes: 'Sebagai contoh pengamatan morfologi, kita bedah baronang totol (Siganus guttatus). Tubuhnya pipih tegak dan oval, kepala kecil, mulut kecil di ujung, ekor bercagak, dan punya ciri khas bintik oranye keemasan di tubuh abu-abu keperakannya.'
+  },
+  // 10 · Hubungan Morfologi dengan Kebiasaan Makan
+  {
+    shot: shot(P(54, -0.54, -8.4), P(41, -0.62, -8.6)),
+    heroes: [
+      { sp: 'scarus', d: 8.6, x: 3.55, y: 1.85, face: -1, s: 1.55 },
+      { sp: 'cephalopholis', d: 8.6, x: 3.55, y: 0.55, face: -1, s: 1.55 },
+      { sp: 'chromis', d: 8.6, x: 3.55, y: -0.70, face: -1, s: 1.35 },
+      { sp: 'ctenochaetus', d: 8.6, x: 3.55, y: -1.95, face: -1, s: 1.45 }
+    ],
+    tags: [
+      { sp: 'scarus', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#a5e684;margin:0">Herbivora</span>' },
+      { sp: 'cephalopholis', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#ff8c6b;margin:0">Karnivora</span>' },
+      { sp: 'chromis', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#7ee3f7;margin:0">Planktivora</span>' },
+      { sp: 'ctenochaetus', at: [0, 0, 0.48], dx: -36, dy: 0, html: '<span class="chip" style="background:#f7c266;margin:0">Detritivora</span>' }
+    ],
+    notes: 'Bentuk mulut dan gigi itu sebenarnya petunjuk besar soal cara makan ikan. Dari situ kita bisa bedakan kelompok herbivora pemakan alga, karnivora pemangsa, planktivora pemakan plankton, dan detritivora pemakan sisa organik.'
+  },
+  // 11 · Analisis Dugaan Kebiasaan Makan
+  {
+    shot: shot(P(54, -0.62, -8.6), P(41, -0.70, -8.8)),
     heroes: FEED.map(([k], i) => ({ sp: k, d: 10.0, x: -5.0 + i * 2.5, y: -0.45 + (i % 2 ? 0.35 : 0), face: 1, s: 1.85 })),
     tags: FEED.map(([k, morf, grp, col]) => ({ sp: k, at: [0, -0.48, 0], dx: 0, dy: 6, align: 'c', nodot: true, html: `<i>${SPECIES[k].sci}</i><small>${morf}</small><span class="chip" style="background:${col}">${grp}</span>` })),
-    notes: 'Burns dkk. (2024) menunjukkan variasi rahang ikan karang berkorelasi dengan mekanisme pengisapan dan gigitan. Scarus & Siganus diduga herbivora, Cephalopholis karnivora, Chromis planktivora, dan Ctenochaetus herbivora/detritivora. Semua ini dugaan morfologi + literatur, bukan analisis isi lambung.'
+    notes: 'Dari lima jenis yang kami analisis: Scarus dan Siganus diduga herbivora, Cephalopholis karnivora, Chromis planktivora, lalu Ctenochaetus herbivora atau detritivora. Catatan penting: ini masih dugaan dari bentuk mulut dan literatur, bukan hasil bedah isi lambung.'
   },
-  // 13 · Struktur Ukuran Relatif (33 Individu + Tabel 4)
+  // 12 · Struktur Ukuran Ikan (Konsep 3 Kategori)
   {
-    shot: shot(P(56, -0.68, -9.0), P(43, -0.76, -9.2)),
+    shot: shot(P(56, -0.68, -8.8), P(43, -0.74, -9.0)),
+    heroes: [
+      { sp: 'chromis', d: 9.2, x: 0.9, y: -0.35, face: 1, s: 0.78 },
+      { sp: 'siganus', d: 9.2, x: 2.6, y: -0.35, face: 1, s: 1.65 },
+      { sp: 'plectorhinchus', d: 9.2, x: 4.8, y: -0.35, face: 1, s: 2.55 }
+    ],
+    tags: [
+      { sp: 'chromis', at: [0, -0.6, 0], dx: 0, dy: 10, align: 'c', nodot: true, html: '<b>Kecil</b>' },
+      { sp: 'siganus', at: [0, -0.5, 0], dx: 0, dy: 10, align: 'c', nodot: true, html: '<b>Sedang</b>' },
+      { sp: 'plectorhinchus', at: [0, -0.45, 0], dx: 0, dy: 10, align: 'c', nodot: true, html: '<b>Besar</b>' }
+    ],
+    notes: 'Untuk struktur ukuran, kami bagi jadi tiga kelompok relatif: kecil, sedang, dan besar. Pengelompokan ini dilihat dari perbandingan visual di foto dan video, bukan diukur pakai penggaris dalam sentimeter.'
+  },
+  // 13 · Hasil Struktur Ukuran Ikan (33 Individu)
+  {
+    shot: shot(P(56, -0.74, -9.0), P(43, -0.80, -9.2)),
     heroes: [{ sp: 'plectorhinchus', d: 11.4, x: 2.3, y: -1.4, face: -1, s: 2.8 }],
     school: { d: 8.8, x: 3.7, y: 0.95 },
     tags: [
-      { school: true, dx: -65, dy: -135, html: '<b>25 × Chromis viridis</b><small>satu gerombolan · kategori kecil</small>' },
-      { sp: 'plectorhinchus', at: [0, -0.35, 0], dx: -55, dy: 85, html: '<b>1 besar · Plectorhinchus sp.</b>' }
+      { school: true, dx: -65, dy: -135, html: '<b>25 ekor Chromis viridis</b><small>satu gerombolan, semuanya kecil</small>' },
+      { sp: 'plectorhinchus', at: [0, -0.35, 0], dx: -55, dy: 85, html: '<b>Satu-satunya yang besar</b><i>Plectorhinchus sp.</i>' }
     ],
-    notes: 'Dari 33 individu pada 8 jenis yang dapat dinilai ukuran relatifnya: 27 kategori kecil, 5 sedang, dan 1 besar. Dominasi kategori kecil terutama berasal dari satu gerombolan 25 ekor Chromis viridis.'
+    notes: 'Hasilnya, dari 33 individu yang tercatat: 27 masuk kategori kecil, 5 sedang, dan cuma 1 yang besar. Kategori kecil kelihatan sangat banyak karena ada satu gerombolan Chromis viridis berisi 25 ekor.'
   },
-  // 14 · Batas Pengukuran Visual & Stereo-Video (Langlois dkk., 2020)
+  // 14 · Konsep Hubungan Panjang & Berat Ikan
   {
-    shot: shot(P(59, -0.78, -10.0), P(46, -0.84, -10.3)),
-    heroes: [{ sp: 'scarus', d: 8.2, x: 3.2, y: 0.0, face: -1, s: 3.2 }],
+    shot: shot(P(59, -0.80, -10.0), P(46, -0.86, -10.3)),
+    heroes: [{ sp: 'lethrinus', d: 8.2, x: 3.3, y: 0.2, face: -1, s: 3.1 }],
     tags: [
-      { sp: 'scarus', at: [0, 0.02, 0.49], dx: -40, dy: -125, html: '<b>Ujung terdepan kepala</b><small>titik 0 pengukuran TL / FL / SL</small>' },
-      { sp: 'scarus', at: [0, 0.09, -0.34], dx: 20, dy: -110, html: '<b>Pangkal sirip ekor (SL)</b>' },
-      { sp: 'scarus', at: [0, -0.14, -0.54], dx: -30, dy: 120, html: '<b>Ujung terjauh ekor (TL)</b>' }
+      { sp: 'lethrinus', at: [0, 0.02, 0.5], dx: -30, dy: -120, html: '<b>L = panjang tubuh</b><small>dalam sentimeter (cm)</small>' },
+      { sp: 'lethrinus', at: [0, -0.1, -0.1], dx: 20, dy: 120, html: '<b>W = berat tubuh</b><small>dalam gram (g)</small>' }
     ],
-    notes: 'Mengapa foto dengan pulpen belum cukup menjadi satuan cm? Dalam biologi perikanan, pengukuran panjang visual membutuhkan kamera stereo-video yang tersinkronisasi dan terkalibrasi (Langlois dkk., 2020) agar jarak dan perspektif terkoreksi.'
+    notes: 'Dalam biologi perikanan, hubungan panjang dan berat ikan ditulis lewat rumus W = aL pangkat b. W itu berat, L panjang, a konstanta, dan b koefisien eksponen yang menggambarkan pola tumbuhnya.'
   },
-  // 15 · Hubungan Panjang–Berat (W = aL^b Interaktif)
+  // 15 · Pola Pertumbuhan Ikan (Slider Interaktif b!)
   {
     shot: shot(P(62, -0.86, -11.5), P(50, -0.90, -11.8)),
     heroes: [{ sp: 'lethrinus', d: 8.0, x: 3.35, y: 0.4, face: -1, s: 3.2 }],
-    tags: [{ sp: 'lethrinus', at: [0, 0.35, 0], dx: -25, dy: -105, html: '<b>Geser nilai b →</b><small>proporsi tubuh ikan berubah real-time</small>' }],
-    notes: 'Hubungan panjang–berat W = aL^b (atau log W = log a + b log L). Nilai b ≈ 3 isometrik, b > 3 alometrik positif, b < 3 alometrik negatif. Sesuai Dash dkk. (2023) dan Orenti dkk. (2026), estimasi parameter menuntut data pengukuran sahih—karena alat ukur tidak tersedia, regresi primer tidak dihitung.'
+    tags: [{ sp: 'lethrinus', at: [0, 0.35, 0], dx: -25, dy: -105, html: '<b>Coba geser nilai b</b><small>lihat bentuk ikannya ikut berubah</small>' }],
+    notes: 'Dari nilai b, ada tiga pola pertumbuhan: kalau b = 3 disebut isometrik (seimbang), kalau lebih dari 3 alometrik positif (lebih cepat gemuk), kalau kurang dari 3 alometrik negatif (lebih cepat memanjang). Silakan geser slidernya untuk lihat bedanya.'
   },
-  // 16 · Kesimpulan Utama (Mulai Naik)
+  // 16 · Keterbatasan Praktikum
   {
     shot: shot(P(60, -0.35, -4.8), P(38, -0.15, -3.2)),
-    notes: 'Empat kesimpulan utama: 10 jenis ikan dari 9 famili teridentifikasi, morfologi mulut berkaitan dengan dugaan kebiasaan makan, 33 individu didominasi gerombolan Chromis viridis kecil, dan analisis W = aL^b menegaskan pentingnya kelengkapan alat dan kualitas data.'
+    notes: 'Kami juga mau terbuka soal kendala di lapangan: tidak ada penggaris, papan ukur, maupun timbangan digital, isi lambung tidak diamati, dan identifikasi bergantung pada kejelasan foto. Dampaknya, panjang–berat belum bisa kami hitung dan kebiasaan makan masih sebatas dugaan.'
   },
-  // 17 · Saran & Rekomendasi (Tepat di Bawah Permukaan)
+  // 17 · Kesimpulan & Saran
   {
     shot: shot(P(58, 0.08, -1.8), P(46, 0.16, 4.4)),
-    notes: 'Empat saran untuk praktikum selanjutnya: persiapan alat ukur dan timbangan oleh mahasiswa, pengarahan teknis lebih terstruktur, pemeriksaan spesimen langsung beserta panjang–berat & isi lambung, serta sampel yang lebih konsisten.'
+    notes: 'Singkatnya: kami menemukan 10 jenis dari 9 famili, melihat keterkaitan bentuk tubuh dengan dugaan makanannya, mengelompokkan 33 ikan secara relatif, dan belajar pentingnya kesiapan alat. Ke depannya, alat ukur, dokumentasi, dan pemeriksaan isi lambung perlu dipersiapkan lebih matang.'
   },
-  // 18 · Penutup, Tim & Daftar Pustaka (Kembali ke Udara!)
+  // 18 · Penutup
   {
     shot: frame([112, 56, -62], [0, 0, 0], 42, 6, 45), via: [78, 1.2, -4], dur: 6.2,
-    notes: 'Terima kasih. Kita kembali muncul ke atas permukaan Pulau Derawan. Daftar seluruh anggota kelompok dan tujuh referensi utama yang melandasi laporan ini tampil di layar.'
+    notes: 'Sekian presentasi dari Kelompok 1. Terima kasih sudah menyimak—silakan kalau ada pertanyaan!'
   }
 ];
 
@@ -1682,9 +1689,9 @@ function drawPlot() {
     <path d="${curve(3)}" stroke="rgba(126,227,247,.32)" fill="none" stroke-width="1.8" stroke-dasharray="5 6"/>
     <path d="${curve(3.4)}" stroke="rgba(165,230,132,.28)" fill="none" stroke-width="1.8" stroke-dasharray="5 6"/>
     <path d="${curve(b)}" stroke="${col}" fill="none" stroke-width="3.6" stroke-linecap="round"/></g>`;
-  bmode.innerHTML = b < 2.95 ? '<span style="color:#ff8c6b">Alometrik negatif</span> — pertambahan panjang lebih cepat daripada berat (ramping)'
-    : b > 3.05 ? '<span style="color:#a5e684">Alometrik positif</span> — pertambahan berat lebih cepat daripada panjang (gemuk)'
-    : '<span style="color:#7ee3f7">Isometrik</span> — pertambahan berat sebanding dengan L³';
+  bmode.innerHTML = b < 2.95 ? '<span style="color:#ff8c6b">Alometrik negatif</span> — tubuh ikan cenderung makin ramping'
+    : b > 3.05 ? '<span style="color:#a5e684">Alometrik positif</span> — tubuh ikan cenderung makin gemuk'
+    : '<span style="color:#7ee3f7">Isometrik</span> — berat dan panjang tumbuh seimbang';
   HEROES.lethrinus.mesh.material.uniforms.uGirth.value = 1 + (b - 3) * 0.62;
 }
 bs.addEventListener('input', drawPlot); drawPlot();
@@ -1774,7 +1781,7 @@ function toggleFullscreen() {
 document.addEventListener('fullscreenchange', () => {
   const on = Boolean(document.fullscreenElement);
   fsBtn?.classList.toggle('active', on);
-  if (fsBtn) fsBtn.querySelector('span').textContent = on ? 'Keluar' : 'Layar Penuh';
+  if (fsBtn) fsBtn.title = on ? 'Keluar layar penuh (F)' : 'Layar penuh (F)';
   setTimeout(resize, 60);
 });
 
@@ -1932,4 +1939,4 @@ function tick(now) {
 
 requestAnimationFrame(tick);
 ready = true;
-document.getElementById('startHint').textContent = 'klik untuk mulai · → maju · A putar otomatis · F layar penuh · ? bantuan';
+document.getElementById('startHint').textContent = 'klik untuk mulai · → maju · F layar penuh · ? bantuan';

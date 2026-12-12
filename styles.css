@@ -331,11 +331,10 @@ input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 
 }
 #topbar.on { opacity: 1; }
 .hud-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer;
-  background: rgba(3, 16, 26, 0.52); border: 1px solid rgba(200, 236, 250, 0.22);
-  color: rgba(240, 250, 255, 0.85); font: 500 13px 'JetBrains Mono', monospace;
-  transition: all 0.2s ease; backdrop-filter: blur(8px);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(3, 16, 26, 0.42); border: 1px solid rgba(200, 236, 250, 0.22);
+  color: rgba(240, 250, 255, 0.8); transition: all 0.2s ease; backdrop-filter: blur(8px);
 }
 .hud-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.75; }
 .hud-btn:hover { background: rgba(14, 42, 62, 0.82); border-color: var(--cy); color: #fff; }
